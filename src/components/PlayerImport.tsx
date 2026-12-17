@@ -123,8 +123,9 @@ export default function PlayerImport({ database, onClose, onImported }: PlayerIm
       {rowErrors.length > 0 && <div className="players-message error">Operazione parziale: {processedCount} completate, {rowErrors.length} non riuscite.<ul>{rowErrors.map((message) => <li key={message}>{message}</li>)}</ul></div>}
       {parsed && <>
         <div className="import-mapping-grid">{importFields.map((field) => <label key={field.key}>{field.label}<select value={mapping[field.key] ?? ""} onChange={(event) => updateMapping(field.key, event.target.value)} disabled={importing}><option value="">Non importare</option>{parsed.headers.map((header, index) => { const sample = parsed.rows.slice(0, 3).map((row) => String(row[index] ?? "").trim()).filter(Boolean)[0]; return <option key={index} value={index}>{header} — {sample || "nessun esempio"}</option>; })}</select></label>)}</div>
+        <p className="import-mapping-help">Controlla società e piede nell’anteprima: se l’intestazione della colonna non è riconosciuta, selezionala manualmente qui.</p>
         <div className="import-summary"><strong>{candidates.length} righe con un nome rilevato</strong><span>{duplicateRows.size} possibili duplicati; per impostazione iniziale vengono saltati.</span></div>
-        <div className="import-preview-scroll"><table className="import-preview-table"><thead><tr><th>Azione</th><th>Nome</th><th>Cognome</th><th>Ruolo</th><th>Nazionalità</th><th>Età</th><th>Altezza</th><th>Società / dati mercato</th><th>Controllo</th></tr></thead><tbody>
+        <div className="import-preview-scroll"><table className="import-preview-table"><thead><tr><th>Azione</th><th>Nome</th><th>Cognome</th><th>Ruolo</th><th>Piede</th><th>Nazionalità</th><th>Età</th><th>Altezza</th><th>Società / dati mercato</th><th>Controllo</th></tr></thead><tbody>
           {candidates.map((candidate) => {
             const { firstName, lastName } = editedName(candidate);
             const duplicate = duplicateRows.has(candidate.rowNumber);
@@ -137,6 +138,7 @@ export default function PlayerImport({ database, onClose, onImported }: PlayerIm
               <td><input value={firstName} onChange={(event) => setNameEdits({ ...nameEdits, [candidate.rowNumber]: { first_name: event.target.value, last_name: lastName } })} disabled={importing} /></td>
               <td><input value={lastName} onChange={(event) => setNameEdits({ ...nameEdits, [candidate.rowNumber]: { first_name: firstName, last_name: event.target.value } })} disabled={importing} /></td>
               <td><select value={roleEdits[candidate.rowNumber] ?? candidate.primary_role ?? ""} onChange={(event) => setRoleEdits({ ...roleEdits, [candidate.rowNumber]: event.target.value })} disabled={importing}><option value="">Non indicato</option>{roleOptions.map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></td>
+              <td>{candidate.preferred_foot ? candidate.preferred_foot[0].toUpperCase() + candidate.preferred_foot.slice(1) : "—"}</td>
               <td>{candidate.nationality ?? "—"}</td><td>{candidate.age_years ?? "—"}</td><td>{candidate.height_cm ? `${candidate.height_cm} cm` : "—"}</td>
               <td><strong>{candidate.club_name ?? "Società non indicata"}</strong><small>{[candidate.transfer_value_raw, candidate.salary_raw, candidate.contract_expiry].filter(Boolean).join(" · ") || "Dati mercato non presenti"}</small></td>
               <td>{!validName ? "Nome/cognome mancanti" : duplicate ? existing ? "Possibile duplicato nel database" : "Nome ripetuto nel file" : "Nuovo"}</td>

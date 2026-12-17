@@ -1,10 +1,10 @@
 import readXlsxFile from "read-excel-file/browser";
 
-export type ImportField = "full_name" | "age" | "nationality" | "club" | "height" | "transfer_value" | "salary" | "contract_expiry" | "role";
+export type ImportField = "full_name" | "age" | "nationality" | "club" | "height" | "transfer_value" | "salary" | "contract_expiry" | "role" | "preferred_foot";
 export type ColumnMapping = Record<ImportField, number | null>;
 
 export interface ParsedImportFile { headers: string[]; rows: unknown[][]; }
-export interface ImportCandidate { rowNumber: number; first_name: string; last_name: string; nationality: string | null; height_cm: number | null; age_years: number | null; club_name: string | null; transfer_value_raw: string | null; salary_raw: string | null; contract_expiry: string | null; primary_role: string | null; source_file: string; }
+export interface ImportCandidate { rowNumber: number; first_name: string; last_name: string; nationality: string | null; height_cm: number | null; age_years: number | null; preferred_foot: string | null; club_name: string | null; transfer_value_raw: string | null; salary_raw: string | null; contract_expiry: string | null; primary_role: string | null; source_file: string; }
 
 export const importFields: { key: ImportField; label: string }[] = [
   { key: "full_name", label: "Nome completo" },
@@ -16,9 +16,10 @@ export const importFields: { key: ImportField; label: string }[] = [
   { key: "salary", label: "Stipendio" },
   { key: "contract_expiry", label: "Scadenza contratto" },
   { key: "role", label: "Ruolo principale" },
+  { key: "preferred_foot", label: "Piede preferito" },
 ];
 
-export const emptyMapping: ColumnMapping = { full_name: null, age: null, nationality: null, club: null, height: null, transfer_value: null, salary: null, contract_expiry: null, role: null };
+export const emptyMapping: ColumnMapping = { full_name: null, age: null, nationality: null, club: null, height: null, transfer_value: null, salary: null, contract_expiry: null, role: null, preferred_foot: null };
 
 const roleAliases: Record<string, string> = {
   portiere: "POR", goalkeeper: "POR", por: "POR",
@@ -48,6 +49,20 @@ export function normalizeRole(value: unknown): string | null {
   const roleCodes = ["POR", "DC", "TD", "TS", "CEN", "TRQ", "AD", "AS", "ATT"];
   if (roleCodes.includes(normalized.toUpperCase())) return normalized.toUpperCase();
   return roleAliases[normalized] ?? roleAliases[normalized.replace(/\s+/g, "")] ?? null;
+}
+
+export function normalizePreferredFoot(value: unknown): "destro" | "sinistro" | "ambidestro" | null {
+  const normalized = String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/[._-]/g, " ")
+    .replace(/\s+/g, " ");
+  if (["destro", "destra", "dx", "right", "right foot", "right footed", "r"].includes(normalized)) return "destro";
+  if (["sinistro", "sinistra", "sx", "left", "left foot", "left footed", "l"].includes(normalized)) return "sinistro";
+  if (["ambidestro", "ambidestra", "ambi", "ambidextrous", "both", "both feet"].includes(normalized)) return "ambidestro";
+  return null;
 }
 
 function cellText(value: unknown): string {
@@ -122,6 +137,7 @@ function matches(field: ImportField, value: unknown): boolean {
     case "salary": return /[€$]/.test(text) && /p\s*\/\s*a|per\s+ann/i.test(text);
     case "contract_expiry": return /^\d{1,2}[/-]\d{1,2}[/-]\d{2,4}$/.test(text) || /^\d{4}-\d{2}-\d{2}$/.test(text);
     case "role": return normalizeRole(text) !== null;
+    case "preferred_foot": return normalizePreferredFoot(text) !== null;
   }
 }
 
@@ -129,8 +145,9 @@ function headerMatches(field: ImportField, header: string): boolean {
   const value = header.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const aliases: Record<ImportField, string[]> = {
     full_name: ["nome", "giocatore", "player"], age: ["eta", "age"], nationality: ["nazione", "nazionalita", "nationality"],
-    club: ["societa", "club", "squadra"], height: ["altezza", "height"], transfer_value: ["costo trasferimento", "valore", "transfer", "value"],
+    club: ["societa", "club", "squadra", "team"], height: ["altezza", "height"], transfer_value: ["costo trasferimento", "valore", "transfer", "value"],
     salary: ["stipendio", "salary", "wage"], contract_expiry: ["scadenza", "contract", "expiry"], role: ["ruolo", "role", "posizione"],
+    preferred_foot: ["piede", "foot"],
   };
   return aliases[field].some((alias) => value.includes(alias));
 }
@@ -138,10 +155,11 @@ function headerMatches(field: ImportField, header: string): boolean {
 export function guessColumnMapping(headers: string[], rows: unknown[][]): ColumnMapping {
   const mapping = { ...emptyMapping };
   const used = new Set<number>();
-  const fields: ImportField[] = ["full_name", "age", "nationality", "club", "height", "transfer_value", "salary", "contract_expiry", "role"];
+  const fields: ImportField[] = ["full_name", "age", "nationality", "height", "transfer_value", "salary", "contract_expiry", "role", "preferred_foot", "club"];
   for (const field of fields) {
     const scores = headers.map((header, index) => {
       if (used.has(index)) return -1;
+      if (field === "club" && !headerMatches(field, header)) return -1;
       const sample = rows.slice(0, 20).map((row) => row[index]).filter((item) => cellText(item));
       if (!sample.length) return -1;
       const coverage = sample.filter((item) => matches(field, item)).length / sample.length;
@@ -189,6 +207,7 @@ export function buildImportCandidates(rows: unknown[][], mapping: ColumnMapping,
       nationality: /^[A-Z]{3}$/.test(nationality) ? nationality : null,
       height_cm: Number.isInteger(heightValue) && heightValue >= 100 && heightValue <= 230 ? heightValue : null,
       age_years: Number.isInteger(ageValue) && ageValue >= 10 && ageValue <= 100 ? ageValue : null,
+      preferred_foot: normalizePreferredFoot(get("preferred_foot")),
       club_name: get("club") || null, transfer_value_raw: get("transfer_value") || null,
       salary_raw: get("salary") || null,
       contract_expiry: parseExpiry(mapping.contract_expiry === null ? "" : row[mapping.contract_expiry]),
