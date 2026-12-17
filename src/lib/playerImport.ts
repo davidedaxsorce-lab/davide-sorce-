@@ -34,7 +34,7 @@ const roleAliases: Record<string, string> = {
   "d(d)": "TD", "d(s)": "TS", "d(c)": "DC", "d(sc)": "DC", "d(cs)": "DC",
   "d/est(d)": "TD", "d/est(s)": "TS", "est(d)": "AD", "est(s)": "AS",
   "c(c)": "CEN", "c(d)": "CEN", "c(s)": "CEN",
-  "t(c)": "TRQ", "t(d)": "AD", "t(s)": "AS", "a(c)": "ATT", "a(d)": "ATT", "a(s)": "ATT",
+  "t(c)": "TRQ", "t(d)": "AD", "t(s)": "AS", "a(c)": "ATT", "a(d)": "ATT", "a(s)": "ATT", "p(c)": "ATT",
 };
 
 export function normalizeRole(value: unknown): string | null {
