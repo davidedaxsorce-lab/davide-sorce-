@@ -21,6 +21,7 @@
       "csp": null
     }
   },
+  "plugins": { "sql": { "preload": ["sqlite:scouting.db"] } },
   "bundle": {
     "active": true,
     "targets": "all",
