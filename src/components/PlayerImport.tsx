@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ChangeEvent } from "react";
 import Database from "@tauri-apps/plugin-sql";
 import {
   getExistingPlayerNames,
@@ -22,7 +22,7 @@ import "./PlayerImport.css";
 interface PlayerImportProps {
   database: Database;
   onClose: () => void;
-  onImported: (count: number) => void;
+  onImported: (count: number, complete: boolean) => void;
 }
 
 export default function PlayerImport({ database, onClose, onImported }: PlayerImportProps) {
@@ -58,10 +58,14 @@ export default function PlayerImport({ database, onClose, onImported }: PlayerIm
   }, [candidates, existingPlayers, nameEdits]);
 
   function isIncluded(candidate: ImportCandidate): boolean {
+    const edited = nameEdits[candidate.rowNumber];
+    const firstName = edited?.first_name ?? candidate.first_name;
+    const lastName = edited?.last_name ?? candidate.last_name;
+    if (!firstName.trim() || !lastName.trim()) return false;
     return includeOverrides[candidate.rowNumber] ?? !duplicateRows.has(candidate.rowNumber);
   }
 
-  async function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+  async function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
 
@@ -97,7 +101,7 @@ export default function PlayerImport({ database, onClose, onImported }: PlayerIm
   async function importSelected() {
     const selected = candidates.filter((candidate) => isIncluded(candidate));
     if (!selected.length) {
-      setError("Seleziona almeno un giocatore da importare.");
+      setError("Seleziona almeno un giocatore valido da importare.");
       return;
     }
 
@@ -124,7 +128,7 @@ export default function PlayerImport({ database, onClose, onImported }: PlayerIm
     setImportedCount(succeeded);
     setRowErrors(failures);
     setImporting(false);
-    if (succeeded > 0) onImported(succeeded);
+    if (succeeded > 0) onImported(succeeded, failures.length === 0);
   }
 
   return (
@@ -151,7 +155,7 @@ export default function PlayerImport({ database, onClose, onImported }: PlayerIm
       {error && <div className="players-message error">{error}</div>}
       {rowErrors.length > 0 && (
         <div className="players-message error">
-          Importazione parziale: {importedCount} riusciti, {rowErrors.length} non importati. Verifica le righe segnalate prima di riprovare.
+          Importazione parziale: {importedCount} riusciti, {rowErrors.length} non importati. Un profilo potrebbe essere stato creato prima di un errore: controlla l’archivio prima di riprovare.
           <ul>{rowErrors.map((message) => <li key={message}>{message}</li>)}</ul>
         </div>
       )}
@@ -162,19 +166,11 @@ export default function PlayerImport({ database, onClose, onImported }: PlayerIm
             {importFields.map((field) => (
               <label key={field.key}>
                 {field.label}
-                <select
-                  value={mapping[field.key] ?? ""}
-                  onChange={(event) => updateMapping(field.key, event.target.value)}
-                  disabled={importing}
-                >
+                <select value={mapping[field.key] ?? ""} onChange={(event) => updateMapping(field.key, event.target.value)} disabled={importing}>
                   <option value="">Non importare</option>
                   {parsed.headers.map((header, index) => {
                     const sample = parsed.rows.slice(0, 3).map((row) => String(row[index] ?? "").trim()).filter(Boolean)[0];
-                    return (
-                      <option key={index} value={index}>
-                        {header} — {sample || "nessun esempio"}
-                      </option>
-                    );
+                    return <option key={index} value={index}>{header} — {sample || "nessun esempio"}</option>;
                   })}
                 </select>
               </label>
@@ -189,16 +185,7 @@ export default function PlayerImport({ database, onClose, onImported }: PlayerIm
           <div className="import-preview-scroll">
             <table className="import-preview-table">
               <thead>
-                <tr>
-                  <th>Importa</th>
-                  <th>Nome</th>
-                  <th>Cognome</th>
-                  <th>Nazionalità</th>
-                  <th>Età</th>
-                  <th>Altezza</th>
-                  <th>Società / dati mercato</th>
-                  <th>Controllo</th>
-                </tr>
+                <tr><th>Importa</th><th>Nome</th><th>Cognome</th><th>Nazionalità</th><th>Età</th><th>Altezza</th><th>Società / dati mercato</th><th>Controllo</th></tr>
               </thead>
               <tbody>
                 {candidates.map((candidate) => {
@@ -206,27 +193,17 @@ export default function PlayerImport({ database, onClose, onImported }: PlayerIm
                   const firstName = edited?.first_name ?? candidate.first_name;
                   const lastName = edited?.last_name ?? candidate.last_name;
                   const duplicate = duplicateRows.has(candidate.rowNumber);
+                  const validName = Boolean(firstName.trim() && lastName.trim());
                   return (
                     <tr key={candidate.rowNumber} className={duplicate ? "possible-duplicate" : ""}>
-                      <td>
-                        <input
-                          type="checkbox"
-                          checked={isIncluded(candidate)}
-                          onChange={(event) => setIncludeOverrides({ ...includeOverrides, [candidate.rowNumber]: event.target.checked })}
-                          disabled={importing}
-                          aria-label={`Importa riga ${candidate.rowNumber}`}
-                        />
-                      </td>
+                      <td><input type="checkbox" checked={isIncluded(candidate)} onChange={(event) => setIncludeOverrides({ ...includeOverrides, [candidate.rowNumber]: event.target.checked })} disabled={importing || !validName} aria-label={`Importa riga ${candidate.rowNumber}`} /></td>
                       <td><input value={firstName} onChange={(event) => setNameEdits({ ...nameEdits, [candidate.rowNumber]: { first_name: event.target.value, last_name: lastName } })} disabled={importing} /></td>
                       <td><input value={lastName} onChange={(event) => setNameEdits({ ...nameEdits, [candidate.rowNumber]: { first_name: firstName, last_name: event.target.value } })} disabled={importing} /></td>
                       <td>{candidate.nationality ?? "—"}</td>
                       <td>{candidate.age_years ?? "—"}</td>
                       <td>{candidate.height_cm ? `${candidate.height_cm} cm` : "—"}</td>
-                      <td>
-                        <strong>{candidate.club_name ?? "Società non indicata"}</strong>
-                        <small>{[candidate.transfer_value_raw, candidate.salary_raw, candidate.contract_expiry].filter(Boolean).join(" · ") || "Dati mercato non presenti"}</small>
-                      </td>
-                      <td>{duplicate ? "Possibile duplicato" : "Nuovo"}</td>
+                      <td><strong>{candidate.club_name ?? "Società non indicata"}</strong><small>{[candidate.transfer_value_raw, candidate.salary_raw, candidate.contract_expiry].filter(Boolean).join(" · ") || "Dati mercato non presenti"}</small></td>
+                      <td>{!validName ? "Nome/cognome mancanti" : duplicate ? "Possibile duplicato" : "Nuovo"}</td>
                     </tr>
                   );
                 })}
@@ -236,7 +213,7 @@ export default function PlayerImport({ database, onClose, onImported }: PlayerIm
 
           <div className="import-actions">
             <button className="secondary-button" type="button" onClick={onClose} disabled={importing}>Annulla</button>
-            <button className="primary-button" type="button" onClick={importSelected} disabled={importing || candidates.length === 0}>
+            <button className="primary-button" type="button" onClick={importSelected} disabled={importing || !candidates.some(isIncluded)}>
               {importing ? "Importazione in corso..." : `Importa ${candidates.filter(isIncluded).length} giocatori`}
             </button>
           </div>

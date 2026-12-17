@@ -123,12 +123,7 @@ export default function PlayersPage({
           <p>Consulta e registra i profili del tuo database scouting.</p>
         </div>
         <div className="players-actions">
-          <button
-            className="secondary-button"
-            type="button"
-            onClick={() => setShowImport(true)}
-            disabled={!databaseReady}
-          >
+          <button className="secondary-button" type="button" onClick={() => setShowImport(true)} disabled={!databaseReady}>
             Importa file
           </button>
           <button
@@ -147,9 +142,7 @@ export default function PlayersPage({
       </div>
 
       {databaseError && <div className="players-message error">Errore database: {databaseError}</div>}
-      {!databaseReady && !databaseError && (
-        <div className="players-message">Connessione al database in corso...</div>
-      )}
+      {!databaseReady && !databaseError && <div className="players-message">Connessione al database in corso...</div>}
       {successMessage && <div className="players-message success">{successMessage}</div>}
       {listError && <div className="players-message error">{listError}</div>}
 
@@ -157,11 +150,13 @@ export default function PlayersPage({
         <PlayerImport
           database={database}
           onClose={() => setShowImport(false)}
-          onImported={(count) => {
-            setShowImport(false);
+          onImported={(count, complete) => {
             setSearch("");
             setRefreshKey((value) => value + 1);
-            setSuccessMessage(`${count} giocatori importati correttamente.`);
+            if (complete) {
+              setShowImport(false);
+              setSuccessMessage(`${count} giocatori importati correttamente.`);
+            }
           }}
         />
       )}
