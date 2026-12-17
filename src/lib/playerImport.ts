@@ -1,4 +1,4 @@
-import { readSheet } from "read-excel-file/browser";
+import readXlsxFile from "read-excel-file/browser";
 
 export type ImportField =
   | "full_name"
@@ -107,7 +107,7 @@ export async function readPlayerImportFile(file: File): Promise<ParsedImportFile
   if (extension === "csv") {
     table = parseCsv(await file.text());
   } else if (extension === "xlsx") {
-    const sheets = await readSheet(file);
+    const sheets = await readXlsxFile(file);
     const firstSheet = sheets.find((sheet) => sheet.data.length > 0);
     if (!firstSheet) throw new Error("Il file Excel non contiene righe leggibili.");
     table = firstSheet.data;
@@ -182,7 +182,7 @@ export function guessColumnMapping(headers: string[], rows: unknown[][]): Column
       const coverage = validCount / sample.length;
       const headerBonus = headerMatches(field, header) && coverage > 0.5 ? 2 : 0;
       const nameBonus = field === "full_name"
-        ? sample.reduce((score, value) => score + Math.min(cellText(value).split(/\s+/).length, 4), 0) / sample.length
+        ? sample.reduce<number>((score, value) => score + Math.min(cellText(value).split(/\s+/).length, 4), 0) / sample.length
         : 0;
       return coverage * 10 + headerBonus + nameBonus;
     });
