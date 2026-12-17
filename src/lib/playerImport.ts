@@ -1,0 +1,254 @@
+import { readSheet } from "read-excel-file/browser";
+
+export type ImportField =
+  | "full_name"
+  | "age"
+  | "nationality"
+  | "club"
+  | "height"
+  | "transfer_value"
+  | "salary"
+  | "contract_expiry";
+
+export type ColumnMapping = Record<ImportField, number | null>;
+
+export interface ParsedImportFile {
+  headers: string[];
+  rows: unknown[][];
+}
+
+export interface ImportCandidate {
+  rowNumber: number;
+  first_name: string;
+  last_name: string;
+  nationality: string | null;
+  height_cm: number | null;
+  age_years: number | null;
+  club_name: string | null;
+  transfer_value_raw: string | null;
+  salary_raw: string | null;
+  contract_expiry: string | null;
+  source_file: string;
+}
+
+export const importFields: { key: ImportField; label: string }[] = [
+  { key: "full_name", label: "Nome completo" },
+  { key: "age", label: "Età (alla data del file)" },
+  { key: "nationality", label: "Nazionalità" },
+  { key: "club", label: "Società" },
+  { key: "height", label: "Altezza" },
+  { key: "transfer_value", label: "Stima trasferimento" },
+  { key: "salary", label: "Stipendio" },
+  { key: "contract_expiry", label: "Scadenza contratto" },
+];
+
+export const emptyMapping: ColumnMapping = {
+  full_name: null,
+  age: null,
+  nationality: null,
+  club: null,
+  height: null,
+  transfer_value: null,
+  salary: null,
+  contract_expiry: null,
+};
+
+function cellText(value: unknown): string {
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    const day = String(value.getDate()).padStart(2, "0");
+    const month = String(value.getMonth() + 1).padStart(2, "0");
+    return `${day}/${month}/${value.getFullYear()}`;
+  }
+  return String(value ?? "").replace(/\u00a0/g, " ").trim();
+}
+
+function parseCsv(text: string): string[][] {
+  const cleanText = text.replace(/^\uFEFF/, "");
+  const firstLine = cleanText.split(/\r?\n/, 1)[0] ?? "";
+  const separator = (firstLine.match(/;/g)?.length ?? 0) > (firstLine.match(/,/g)?.length ?? 0) ? ";" : ",";
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let value = "";
+  let quoted = false;
+
+  for (let index = 0; index < cleanText.length; index += 1) {
+    const character = cleanText[index];
+    if (character === '"') {
+      if (quoted && cleanText[index + 1] === '"') {
+        value += '"';
+        index += 1;
+      } else {
+        quoted = !quoted;
+      }
+    } else if (character === separator && !quoted) {
+      row.push(value);
+      value = "";
+    } else if ((character === "\n" || character === "\r") && !quoted) {
+      if (character === "\r" && cleanText[index + 1] === "\n") index += 1;
+      row.push(value);
+      if (row.some((cell) => cell.trim() !== "")) rows.push(row);
+      row = [];
+      value = "";
+    } else {
+      value += character;
+    }
+  }
+
+  if (quoted) throw new Error("Il CSV contiene virgolette non bilanciate.");
+  row.push(value);
+  if (row.some((cell) => cell.trim() !== "")) rows.push(row);
+  return rows;
+}
+
+export async function readPlayerImportFile(file: File): Promise<ParsedImportFile> {
+  const extension = file.name.toLowerCase().split(".").pop();
+  let table: unknown[][];
+
+  if (extension === "csv") {
+    table = parseCsv(await file.text());
+  } else if (extension === "xlsx") {
+    const sheets = await readSheet(file);
+    const firstSheet = sheets.find((sheet) => sheet.data.length > 0);
+    if (!firstSheet) throw new Error("Il file Excel non contiene righe leggibili.");
+    table = firstSheet.data;
+  } else {
+    throw new Error("Formato non supportato. Seleziona un file .csv o .xlsx.");
+  }
+
+  if (table.length < 2) throw new Error("Il file deve contenere intestazioni e almeno una riga dati.");
+  const width = Math.max(...table.map((row) => row.length));
+  const headers = Array.from({ length: width }, (_, index) => {
+    const value = cellText(table[0][index]);
+    return value || `Colonna ${index + 1}`;
+  });
+  const rows = table.slice(1).map((row) =>
+    Array.from({ length: width }, (_, index) => row[index] ?? ""),
+  );
+  return { headers, rows };
+}
+
+function matches(field: ImportField, value: unknown): boolean {
+  const text = cellText(value);
+  if (!text) return false;
+  switch (field) {
+    case "full_name":
+      return /\s/.test(text) && !/[€$]/.test(text) && !/^\d/.test(text);
+    case "age":
+      return /^\d{1,2}$/.test(text) && Number(text) >= 10 && Number(text) <= 100;
+    case "nationality":
+      return /^[A-Z]{3}$/.test(text);
+    case "club":
+      return !/^[\d.,]+$/.test(text) && !/[€$]/.test(text) && !/\d{1,2}[/-]\d{1,2}[/-]\d{2,4}/.test(text);
+    case "height":
+      return /^\d{2,3}\s*cm$/i.test(text);
+    case "transfer_value":
+      return /[€$]/.test(text) && !/p\s*\/\s*a/i.test(text);
+    case "salary":
+      return /[€$]/.test(text) && /p\s*\/\s*a|per\s+ann/i.test(text);
+    case "contract_expiry":
+      return /^\d{1,2}[/-]\d{1,2}[/-]\d{2,4}$/.test(text) || /^\d{4}-\d{2}-\d{2}$/.test(text);
+  }
+}
+
+function headerMatches(field: ImportField, header: string): boolean {
+  const value = header.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  const aliases: Record<ImportField, string[]> = {
+    full_name: ["nome", "giocatore", "player"],
+    age: ["eta", "age"],
+    nationality: ["nazione", "nazionalita", "nationality"],
+    club: ["societa", "club", "squadra"],
+    height: ["altezza", "height"],
+    transfer_value: ["costo trasferimento", "valore", "transfer", "value"],
+    salary: ["stipendio", "salary", "wage"],
+    contract_expiry: ["scadenza", "contract", "expiry"],
+  };
+  return aliases[field].some((alias) => value.includes(alias));
+}
+
+export function guessColumnMapping(headers: string[], rows: unknown[][]): ColumnMapping {
+  const mapping = { ...emptyMapping };
+  const used = new Set<number>();
+  const fields: ImportField[] = [
+    "full_name", "age", "nationality", "club", "height",
+    "transfer_value", "salary", "contract_expiry",
+  ];
+
+  for (const field of fields) {
+    const scores = headers.map((header, index) => {
+      if (used.has(index)) return -1;
+      const sample = rows.slice(0, 20).map((row) => row[index]).filter((value) => cellText(value));
+      if (sample.length === 0) return -1;
+      const validCount = sample.filter((value) => matches(field, value)).length;
+      const coverage = validCount / sample.length;
+      const headerBonus = headerMatches(field, header) && coverage > 0.5 ? 2 : 0;
+      const nameBonus = field === "full_name"
+        ? sample.reduce((score, value) => score + Math.min(cellText(value).split(/\s+/).length, 4), 0) / sample.length
+        : 0;
+      return coverage * 10 + headerBonus + nameBonus;
+    });
+    const bestScore = Math.max(...scores);
+    if (bestScore > 4) {
+      const index = scores.indexOf(bestScore);
+      mapping[field] = index;
+      used.add(index);
+    }
+  }
+  return mapping;
+}
+
+function parseExpiry(value: unknown): string | null {
+  const text = cellText(value);
+  if (!text) return null;
+  const iso = text.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  const local = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
+  const year = iso ? Number(iso[1]) : local ? Number(local[3]) : 0;
+  const month = iso ? Number(iso[2]) : local ? Number(local[2]) : 0;
+  const day = iso ? Number(iso[3]) : local ? Number(local[1]) : 0;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (!year || date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) {
+    return null;
+  }
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+export function buildImportCandidates(
+  rows: unknown[][],
+  mapping: ColumnMapping,
+  sourceFile: string,
+): ImportCandidate[] {
+  return rows.flatMap((row, index) => {
+    const fullName = cellText(mapping.full_name === null ? "" : row[mapping.full_name]);
+    if (!fullName) return [];
+    const nameParts = fullName.split(/\s+/);
+    const firstName = nameParts.shift() ?? "";
+    const get = (field: ImportField) => mapping[field] === null ? "" : cellText(row[mapping[field] as number]);
+    const ageText = get("age");
+    const heightText = get("height");
+    const ageValue = Number.parseInt(ageText, 10);
+    const heightValue = Number.parseInt(heightText.match(/\d{2,3}/)?.[0] ?? "", 10);
+    const nationality = get("nationality").toUpperCase();
+
+    return [{
+      rowNumber: index + 2,
+      first_name: firstName,
+      last_name: nameParts.join(" "),
+      nationality: /^[A-Z]{3}$/.test(nationality) ? nationality : null,
+      height_cm: Number.isInteger(heightValue) && heightValue >= 100 && heightValue <= 230 ? heightValue : null,
+      age_years: Number.isInteger(ageValue) && ageValue >= 10 && ageValue <= 100 ? ageValue : null,
+      club_name: get("club") || null,
+      transfer_value_raw: get("transfer_value") || null,
+      salary_raw: get("salary") || null,
+      contract_expiry: parseExpiry(mapping.contract_expiry === null ? "" : row[mapping.contract_expiry]),
+      source_file: sourceFile,
+    }];
+  });
+}
+
+export function normalizePlayerName(firstName: string, lastName: string): string {
+  return `${firstName} ${lastName}`
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}

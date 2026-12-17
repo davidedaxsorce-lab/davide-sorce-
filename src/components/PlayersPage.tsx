@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Database from "@tauri-apps/plugin-sql";
+import PlayerImport from "./PlayerImport";
 import {
   createPlayer,
   getPlayerRoles,
@@ -34,6 +35,7 @@ export default function PlayersPage({
   const [roles, setRoles] = useState<PlayerRole[]>([]);
   const [search, setSearch] = useState("");
   const [showForm, setShowForm] = useState(false);
+  const [showImport, setShowImport] = useState(false);
   const [form, setForm] = useState(emptyForm);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -120,18 +122,28 @@ export default function PlayersPage({
           <h3>Archivio giocatori</h3>
           <p>Consulta e registra i profili del tuo database scouting.</p>
         </div>
-        <button
-          className="primary-button"
-          type="button"
-          onClick={() => {
-            setShowForm((value) => !value);
-            setFormError("");
-            setSuccessMessage("");
-          }}
-          disabled={!databaseReady}
-        >
-          {showForm ? "Annulla" : "+ Nuovo giocatore"}
-        </button>
+        <div className="players-actions">
+          <button
+            className="secondary-button"
+            type="button"
+            onClick={() => setShowImport(true)}
+            disabled={!databaseReady}
+          >
+            Importa file
+          </button>
+          <button
+            className="primary-button"
+            type="button"
+            onClick={() => {
+              setShowForm((value) => !value);
+              setFormError("");
+              setSuccessMessage("");
+            }}
+            disabled={!databaseReady}
+          >
+            {showForm ? "Annulla" : "+ Nuovo giocatore"}
+          </button>
+        </div>
       </div>
 
       {databaseError && <div className="players-message error">Errore database: {databaseError}</div>}
@@ -140,6 +152,19 @@ export default function PlayersPage({
       )}
       {successMessage && <div className="players-message success">{successMessage}</div>}
       {listError && <div className="players-message error">{listError}</div>}
+
+      {showImport && database && (
+        <PlayerImport
+          database={database}
+          onClose={() => setShowImport(false)}
+          onImported={(count) => {
+            setShowImport(false);
+            setSearch("");
+            setRefreshKey((value) => value + 1);
+            setSuccessMessage(`${count} giocatori importati correttamente.`);
+          }}
+        />
+      )}
 
       {showForm && (
         <form className="player-form" onSubmit={handleSubmit}>
@@ -150,51 +175,27 @@ export default function PlayersPage({
           <div className="player-form-grid">
             <label>
               Nome
-              <input
-                required
-                autoFocus
-                value={form.first_name}
-                onChange={(event) => setForm({ ...form, first_name: event.target.value })}
-                maxLength={100}
-              />
+              <input required autoFocus value={form.first_name} onChange={(event) => setForm({ ...form, first_name: event.target.value })} maxLength={100} />
             </label>
             <label>
               Cognome
-              <input
-                required
-                value={form.last_name}
-                onChange={(event) => setForm({ ...form, last_name: event.target.value })}
-                maxLength={100}
-              />
+              <input required value={form.last_name} onChange={(event) => setForm({ ...form, last_name: event.target.value })} maxLength={100} />
             </label>
             <label>
               Data di nascita
-              <input
-                type="date"
-                value={form.birth_date}
-                onChange={(event) => setForm({ ...form, birth_date: event.target.value })}
-              />
+              <input type="date" value={form.birth_date} onChange={(event) => setForm({ ...form, birth_date: event.target.value })} />
             </label>
             <label>
               Ruolo principale
-              <select
-                value={form.primary_role}
-                onChange={(event) => setForm({ ...form, primary_role: event.target.value })}
-              >
+              <select value={form.primary_role} onChange={(event) => setForm({ ...form, primary_role: event.target.value })}>
                 <option value="">Seleziona un ruolo</option>
-                {roles.map((role) => (
-                  <option key={role.code} value={role.code}>{role.name}</option>
-                ))}
+                {roles.map((role) => <option key={role.code} value={role.code}>{role.name}</option>)}
               </select>
             </label>
           </div>
           {formError && <div className="players-message error">{formError}</div>}
           <div className="player-form-actions">
-            <button
-              className="primary-button"
-              type="submit"
-              disabled={saving || !databaseReady}
-            >
+            <button className="primary-button" type="submit" disabled={saving || !databaseReady}>
               {saving ? "Salvataggio..." : "Salva giocatore"}
             </button>
           </div>
@@ -204,15 +205,7 @@ export default function PlayersPage({
       <div className="players-list-toolbar">
         <label className="players-search-label" htmlFor="player-search">Cerca nell’archivio</label>
         <div className="players-list-meta">
-          <input
-            id="player-search"
-            className="search-input"
-            type="search"
-            placeholder="Nome o cognome..."
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            disabled={!databaseReady}
-          />
+          <input id="player-search" className="search-input" type="search" placeholder="Nome o cognome..." value={search} onChange={(event) => setSearch(event.target.value)} disabled={!databaseReady} />
           <span>{loading ? "Ricerca..." : `${players.length} ${players.length === 1 ? "giocatore" : "giocatori"}`}</span>
         </div>
       </div>

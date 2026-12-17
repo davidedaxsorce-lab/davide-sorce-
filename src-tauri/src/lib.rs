@@ -20,6 +20,12 @@ pub fn run() {
             sql: include_str!("../migrations/002_scouting.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 3,
+            description: "storico dati di mercato giocatori",
+            sql: include_str!("../migrations/003_player_market_snapshots.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()
