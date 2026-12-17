@@ -33,7 +33,6 @@ export default function PlayerProfileView({ database, playerId, onBack }: Player
   useEffect(() => { void loadProfile(); }, [database, playerId]);
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
-    event.preventEvent?.();
     event.preventDefault();
     if (!editForm) return;
     if (!editForm.first_name.trim() || !editForm.last_name.trim()) { setError("Nome e cognome sono obbligatori."); return; }
@@ -54,7 +53,7 @@ export default function PlayerProfileView({ database, playerId, onBack }: Player
         <form onSubmit={handleSave}>
           <div className="player-profile-header"><button className="secondary-button" type="button" onClick={() => { setEditing(false); setError(""); }}>← Annulla modifiche</button><button className="primary-button" type="submit" disabled={saving}>{saving ? "Salvataggio..." : "Salva tutte le modifiche"}</button></div>
           {error && <div className="players-message error">{error}</div>}
-          <div className="player-profile-title"><div class="player-profile-avatar">{editForm.first_name.charAt(0)}{editForm.last_name.charAt(0)}</div><div><div className="eyebrow">MODIFICA SCHEDA</div><h2>{editForm.first_name || "Nome"} {editForm.last_name || "Cognome"}</h2></div></div>
+          <div className="player-profile-title"><div className="player-profile-avatar">{editForm.first_name.charAt(0)}{editForm.last_name.charAt(0)}</div><div><div className="eyebrow">MODIFICA SCHEDA</div><h2>{editForm.first_name || "Nome"} {editForm.last_name || "Cognome"}</h2></div></div>
           <div className="player-profile-section"><h3>Dati anagrafici e fisici</h3><div className="profile-edit-grid">
             <label>Nome<input required value={editForm.first_name} onChange={(event) => setEditField("first_name", event.target.value)} /></label>
             <label>Cognome<input required value={editForm.last_name} onChange={(event) => setEditField("last_name", event.target.value)} /></label>
