@@ -59,6 +59,11 @@ export function normalizePreferredFoot(value: unknown): "destro" | "sinistro" | 
     .toLowerCase()
     .replace(/[._-]/g, " ")
     .replace(/\s+/g, " ");
+  if (normalized.startsWith("solo ")) {
+    const side = normalized.slice(5).trim();
+    if (side === "destro" || side === "destra" || side === "dx" || side === "right") return "destro";
+    if (side === "sinistro" || side === "sinistra" || side === "sx" || side === "left") return "sinistro";
+  }
   if (["destro", "destra", "dx", "right", "right foot", "right footed", "r"].includes(normalized)) return "destro";
   if (["sinistro", "sinistra", "sx", "left", "left foot", "left footed", "l"].includes(normalized)) return "sinistro";
   if (["ambidestro", "ambidestra", "ambi", "ambidextrous", "both", "both feet"].includes(normalized)) return "ambidestro";
@@ -154,6 +159,44 @@ function headerMatches(field: ImportField, header: string): boolean {
 
 export function guessColumnMapping(headers: string[], rows: unknown[][]): ColumnMapping {
   const mapping = { ...emptyMapping };
+
+  // Shortlist CSV exports are shifted: the first value is an empty tracking column,
+  // followed by name, age, nationality, club, preferred foot, height, transfer value,
+  // salary, contract expiry and role.
+  if (headers.length >= 11) {
+    const sample = rows.slice(0, 20);
+    const hasShortlistLayout = sample.filter((row) => {
+      const name = cellText(row[1]);
+      const age = cellText(row[2]);
+      const nationality = cellText(row[3]);
+      const foot = normalizePreferredFoot(row[5]);
+      const height = /^\d{2,3}\s*cm$/i.test(cellText(row[6]));
+      const expiry = parseExpiry(row[9]);
+      const role = normalizeRole(row[10]);
+      return name.split(/\s+/).length >= 2
+        && /^\d{1,2}$/.test(age)
+        && /^[A-Z]{3}$/i.test(nationality)
+        && foot !== null
+        && height
+        && expiry !== null
+        && role !== null;
+    }).length >= Math.min(3, sample.length);
+
+    if (hasShortlistLayout) {
+      mapping.full_name = 1;
+      mapping.age = 2;
+      mapping.nationality = 3;
+      mapping.club = 4;
+      mapping.preferred_foot = 5;
+      mapping.height = 6;
+      mapping.transfer_value = 7;
+      mapping.salary = 8;
+      mapping.contract_expiry = 9;
+      mapping.role = 10;
+      return mapping;
+    }
+  }
+
   const used = new Set<number>();
   const fields: ImportField[] = ["full_name", "age", "nationality", "height", "transfer_value", "salary", "contract_expiry", "role", "preferred_foot", "club"];
   for (const field of fields) {
