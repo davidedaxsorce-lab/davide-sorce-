@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import Database from "@tauri-apps/plugin-sql";
+import PlayersPage from "./components/PlayersPage";
+import { openScoutingDatabase } from "./lib/database";
 import "./App.css";
 
 const menuItems = [
@@ -21,36 +23,25 @@ function App() {
 
     async function initializeDatabase() {
       try {
-        const database = await Database.load("sqlite:scouting.db");
-        const tables = await database.select<{ name: string }[]>(
-  "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
-);
-
-console.log("TABELLE DATABASE:", tables);
+        const database = await openScoutingDatabase();
         if (mounted) {
           setDb(database);
           setDbReady(true);
           setDbError("");
-          console.log("Database SQLite collegato correttamente!");
         }
       } catch (error) {
         console.error("Errore database:", error);
-
-        if (mounted) {
-          setDbError(String(error));
-        }
+        if (mounted) setDbError(String(error));
       }
     }
 
-    initializeDatabase();
-
+    void initializeDatabase();
     return () => {
       mounted = false;
     };
   }, []);
-  const [activePage, setActivePage] = useState("dashboard");
-  const [search, setSearch] = useState("");
 
+  const [activePage, setActivePage] = useState("dashboard");
   const activeLabel =
     menuItems.find((item) => item.id === activePage)?.label ?? "Dashboard";
 
@@ -100,7 +91,7 @@ console.log("TABELLE DATABASE:", tables);
           <div className="topbar-right">
             <div className="system-status">
               <span className="status-dot" />
-              Sistema operativo
+              {dbError ? "Database non disponibile" : dbReady ? "Sistema operativo" : "Connessione database..."}
             </div>
             <div className="topbar-avatar">DS</div>
           </div>
@@ -229,6 +220,8 @@ console.log("TABELLE DATABASE:", tables);
                 <span className="bottom-tag">SCOUTING DATABASE</span>
               </div>
             </>
+          ) : activePage === "players" ? (
+            <PlayersPage database={db} databaseReady={dbReady} databaseError={dbError} />
           ) : (
             <div className="panel section-placeholder">
               <div className="empty-icon">✦</div>
@@ -237,14 +230,6 @@ console.log("TABELLE DATABASE:", tables);
                 Questa sezione sarà sviluppata nei prossimi passaggi e
                 collegata al database centrale.
               </p>
-              {activePage === "players" && (
-                <input
-                  className="search-input"
-                  placeholder="Cerca un giocatore..."
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                />
-              )}
             </div>
           )}
 
