@@ -1,9 +1,26 @@
 import Database from "@tauri-apps/plugin-sql";
+import { parseEuroAmountRange } from "./marketValues";
 
 export interface PlayerRole {
   code: string;
   name: string;
   sort_order: number;
+}
+
+export interface PlayerFilters {
+  role: string;
+  nationality: string;
+  club: string;
+  ageMin: number | null;
+  ageMax: number | null;
+  heightMin: number | null;
+  heightMax: number | null;
+  salaryMin: number | null;
+  salaryMax: number | null;
+  transferMin: number | null;
+  transferMax: number | null;
+  contractFrom: string;
+  contractTo: string;
 }
 
 export interface PlayerListItem {
@@ -13,6 +30,38 @@ export interface PlayerListItem {
   birth_date: string | null;
   primary_role: string | null;
   role_name: string | null;
+  nationality: string | null;
+  height_cm: number | null;
+  age_years: number | null;
+  club_name: string | null;
+  transfer_value_raw: string | null;
+  salary_raw: string | null;
+  contract_expiry: string | null;
+}
+
+export interface PlayerProfile {
+  id: number;
+  first_name: string;
+  last_name: string;
+  birth_date: string | null;
+  birth_place: string | null;
+  nationality: string | null;
+  second_nationality: string | null;
+  height_cm: number | null;
+  weight_kg: number | null;
+  preferred_foot: string | null;
+  primary_role: string | null;
+  role_name: string | null;
+  agent: string | null;
+  notes: string | null;
+  age_years: number | null;
+  club_name: string | null;
+  transfer_value_raw: string | null;
+  salary_raw: string | null;
+  contract_expiry: string | null;
+  snapshot_date: string | null;
+  source_file: string | null;
+  secondary_roles: string[];
 }
 
 export interface NewPlayer {
@@ -40,6 +89,50 @@ export interface ExistingPlayerName {
   last_name: string;
 }
 
+export const emptyPlayerFilters: PlayerFilters = {
+  role: "",
+  nationality: "",
+  club: "",
+  ageMin: null,
+  ageMax: null,
+  heightMin: null,
+  heightMax: null,
+  salaryMin: null,
+  salaryMax: null,
+  transferMin: null,
+  transferMax: null,
+  contractFrom: "",
+  contractTo: "",
+};
+
+function nullableNumber(value: number | null): number | null {
+  return value !== null && Number.isFinite(value) ? value : null;
+}
+
+async function normalizeMarketSnapshots(database: Database): Promise<void> {
+  const snapshots = await database.select<{
+    id: number;
+    transfer_value_raw: string | null;
+    salary_raw: string | null;
+  }[]>(
+    `SELECT id, transfer_value_raw, salary_raw
+     FROM player_market_snapshots
+     WHERE values_normalized = 0`,
+  );
+
+  for (const snapshot of snapshots) {
+    const transfer = parseEuroAmountRange(snapshot.transfer_value_raw);
+    const salary = parseEuroAmountRange(snapshot.salary_raw);
+    await database.execute(
+      `UPDATE player_market_snapshots
+       SET transfer_value_min_eur = ?, transfer_value_max_eur = ?,
+           salary_min_eur = ?, salary_max_eur = ?, values_normalized = 1
+       WHERE id = ? AND values_normalized = 0`,
+      [transfer.min, transfer.max, salary.min, salary.max, snapshot.id],
+    );
+  }
+}
+
 export async function openScoutingDatabase(): Promise<Database> {
   return Database.load("sqlite:scouting.db");
 }
@@ -53,30 +146,95 @@ export async function getPlayerRoles(database: Database): Promise<PlayerRole[]> 
 export async function listPlayers(
   database: Database,
   search: string,
+  filters: PlayerFilters,
 ): Promise<PlayerListItem[]> {
+  await normalizeMarketSnapshots(database);
   const term = search.trim();
   const query = `
     SELECT p.id, p.first_name, p.last_name, p.birth_date,
-           p.primary_role, r.name AS role_name
+           p.primary_role, r.name AS role_name, p.nationality, p.height_cm,
+           s.age_years, c.name AS club_name, s.transfer_value_raw,
+           s.salary_raw, s.contract_expiry
     FROM players p
     LEFT JOIN roles r ON r.code = p.primary_role
+    LEFT JOIN player_market_snapshots s ON s.id = (
+      SELECT latest.id FROM player_market_snapshots latest
+      WHERE latest.player_id = p.id
+      ORDER BY latest.captured_at DESC, latest.id DESC
+      LIMIT 1
+    )
+    LEFT JOIN clubs c ON c.id = s.club_id
     WHERE p.archived = 0
-      AND (
-        ? = ''
-        OR p.first_name LIKE ?
-        OR p.last_name LIKE ?
-        OR (p.first_name || ' ' || p.last_name) LIKE ?
-      )
+      AND (? = '' OR p.first_name LIKE ? OR p.last_name LIKE ? OR (p.first_name || ' ' || p.last_name) LIKE ?)
+      AND (? = '' OR p.primary_role = ?)
+      AND (? = '' OR p.nationality LIKE ?)
+      AND (? = '' OR c.name LIKE ?)
+      AND (? IS NULL OR s.age_years >= ?)
+      AND (? IS NULL OR s.age_years <= ?)
+      AND (? IS NULL OR p.height_cm >= ?)
+      AND (? IS NULL OR p.height_cm <= ?)
+      AND (? IS NULL OR COALESCE(s.salary_max_eur, s.salary_min_eur) >= ?)
+      AND (? IS NULL OR COALESCE(s.salary_min_eur, s.salary_max_eur) <= ?)
+      AND (? IS NULL OR COALESCE(s.transfer_value_max_eur, s.transfer_value_min_eur) >= ?)
+      AND (? IS NULL OR COALESCE(s.transfer_value_min_eur, s.transfer_value_max_eur) <= ?)
+      AND (? = '' OR s.contract_expiry >= ?)
+      AND (? = '' OR s.contract_expiry <= ?)
     ORDER BY p.last_name COLLATE NOCASE, p.first_name COLLATE NOCASE
   `;
   const pattern = `%${term}%`;
+  const nationalityPattern = `%${filters.nationality.trim()}%`;
+  const clubPattern = `%${filters.club.trim()}%`;
 
   return database.select<PlayerListItem[]>(query, [
-    term,
-    pattern,
-    pattern,
-    pattern,
+    term, pattern, pattern, pattern,
+    filters.role, filters.role,
+    filters.nationality.trim(), nationalityPattern,
+    filters.club.trim(), clubPattern,
+    nullableNumber(filters.ageMin), nullableNumber(filters.ageMin),
+    nullableNumber(filters.ageMax), nullableNumber(filters.ageMax),
+    nullableNumber(filters.heightMin), nullableNumber(filters.heightMin),
+    nullableNumber(filters.heightMax), nullableNumber(filters.heightMax),
+    nullableNumber(filters.salaryMin), nullableNumber(filters.salaryMin),
+    nullableNumber(filters.salaryMax), nullableNumber(filters.salaryMax),
+    nullableNumber(filters.transferMin), nullableNumber(filters.transferMin),
+    nullableNumber(filters.transferMax), nullableNumber(filters.transferMax),
+    filters.contractFrom, filters.contractFrom,
+    filters.contractTo, filters.contractTo,
   ]);
+}
+
+export async function getPlayerProfile(database: Database, playerId: number): Promise<PlayerProfile | null> {
+  await normalizeMarketSnapshots(database);
+  const results = await database.select<Omit<PlayerProfile, "secondary_roles">[]>(
+    `SELECT p.id, p.first_name, p.last_name, p.birth_date, p.birth_place,
+            p.nationality, p.second_nationality, p.height_cm, p.weight_kg,
+            p.preferred_foot, p.primary_role, r.name AS role_name, p.agent, p.notes,
+            s.age_years, c.name AS club_name, s.transfer_value_raw, s.salary_raw,
+            s.contract_expiry, s.captured_at AS snapshot_date, s.source_file
+     FROM players p
+     LEFT JOIN roles r ON r.code = p.primary_role
+     LEFT JOIN player_market_snapshots s ON s.id = (
+       SELECT latest.id FROM player_market_snapshots latest
+       WHERE latest.player_id = p.id
+       ORDER BY latest.captured_at DESC, latest.id DESC
+       LIMIT 1
+     )
+     LEFT JOIN clubs c ON c.id = s.club_id
+     WHERE p.id = ? AND p.archived = 0`,
+    [playerId],
+  );
+
+  const profile = results[0];
+  if (!profile) return null;
+  const roles = await database.select<{ name: string }[]>(
+    `SELECT r.name
+     FROM player_secondary_roles psr
+     JOIN roles r ON r.code = psr.role_code
+     WHERE psr.player_id = ?
+     ORDER BY r.sort_order`,
+    [playerId],
+  );
+  return { ...profile, secondary_roles: roles.map((role) => role.name) };
 }
 
 export async function createPlayer(
@@ -136,6 +294,8 @@ export async function importPlayerWithSnapshot(
     }
   }
 
+  const transfer = parseEuroAmountRange(player.transfer_value_raw);
+  const salary = parseEuroAmountRange(player.salary_raw);
   const playerResult = await database.execute(
     `INSERT INTO players (first_name, last_name, nationality, height_cm)
      VALUES (?, ?, ?, ?)`,
@@ -148,8 +308,9 @@ export async function importPlayerWithSnapshot(
   await database.execute(
     `INSERT INTO player_market_snapshots
        (player_id, club_id, age_years, transfer_value_raw, salary_raw,
-        contract_expiry, source_file)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        contract_expiry, source_file, transfer_value_min_eur,
+        transfer_value_max_eur, salary_min_eur, salary_max_eur, values_normalized)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
     [
       playerResult.lastInsertId,
       clubId,
@@ -158,6 +319,10 @@ export async function importPlayerWithSnapshot(
       player.salary_raw,
       player.contract_expiry,
       player.source_file,
+      transfer.min,
+      transfer.max,
+      salary.min,
+      salary.max,
     ],
   );
 }

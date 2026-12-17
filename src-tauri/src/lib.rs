@@ -26,6 +26,12 @@ pub fn run() {
             sql: include_str!("../migrations/003_player_market_snapshots.sql"),
             kind: MigrationKind::Up,
         },
+        Migration {
+            version: 4,
+            description: "valori numerici per ricerca e filtri giocatori",
+            sql: include_str!("../migrations/004_player_search_values.sql"),
+            kind: MigrationKind::Up,
+        },
     ];
 
     tauri::Builder::default()
