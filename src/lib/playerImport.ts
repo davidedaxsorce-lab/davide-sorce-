@@ -25,15 +25,15 @@ const roleAliases: Record<string, string> = {
   difensore: "DC", "difensore centrale": "DC", defender: "DC", dc: "DC",
   "terzino destro": "TD", "terzino dx": "TD", td: "TD",
   "terzino sinistro": "TS", "terzino sx": "TS", ts: "TS",
-  centrocampista: "CEN", mediano: "CEN", mezzala: "CEN", regista: "CEN", midfielder: "CEN", cen: "CEN",
+  centrocampista: "CEN", mediano: "CEN", mezzala: "CEN", regista: "CEN", midfielder: "CEN", cen: "CEN", m: "CEN", cc: "CEN",
   trequartista: "TRQ", trq: "TRQ",
   "ala destra": "AD", "ala dx": "AD", ad: "AD",
   "ala sinistra": "AS", "ala sx": "AS", as: "AS",
-  attaccante: "ATT", punta: "ATT", "seconda punta": "ATT", centravanti: "ATT", attacker: "ATT", att: "ATT",
+  attaccante: "ATT", punta: "ATT", "seconda punta": "ATT", centravanti: "ATT", attacker: "ATT", att: "ATT", p: "ATT",
   "d(d)": "TD", "d(s)": "TS", "d(c)": "DC", "d(sc)": "DC", "d(cs)": "DC",
   "d/est(d)": "TD", "d/est(s)": "TS", "est(d)": "AD", "est(s)": "AS",
   "c(c)": "CEN", "c(d)": "CEN", "c(s)": "CEN",
-  "t(c)": "TRQ", "a(c)": "ATT", "a(d)": "ATT", "a(s)": "ATT",
+  "t(c)": "TRQ", "t(d)": "AD", "t(s)": "AS", "a(c)": "ATT", "a(d)": "ATT", "a(s)": "ATT",
 };
 
 export function normalizeRole(value: unknown): string | null {
