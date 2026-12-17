@@ -13,6 +13,7 @@ pub fn run() {
         Migration { version: 3, description: "storico dati di mercato giocatori", sql: include_str!("../migrations/003_player_market_snapshots.sql"), kind: MigrationKind::Up },
         Migration { version: 4, description: "valori numerici per ricerca e filtri giocatori", sql: include_str!("../migrations/004_player_search_values.sql"), kind: MigrationKind::Up },
         Migration { version: 5, description: "ruoli semplificati per scouting", sql: include_str!("../migrations/005_simplified_roles.sql"), kind: MigrationKind::Up },
+        Migration { version: 6, description: "valutazioni attuali e prospettiche giocatori", sql: include_str!("../migrations/006_player_ratings.sql"), kind: MigrationKind::Up },
     ];
 
     tauri::Builder::default()
