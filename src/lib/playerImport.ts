@@ -21,20 +21,41 @@ export const importFields: { key: ImportField; label: string }[] = [
 export const emptyMapping: ColumnMapping = { full_name: null, age: null, nationality: null, club: null, height: null, transfer_value: null, salary: null, contract_expiry: null, role: null };
 
 const roleAliases: Record<string, string> = {
-  portiere: "POR", difensore: "DC", "difensore centrale": "DC", "terzino destro": "TD", "terzino sinistro": "TS",
-  centrocampista: "CEN", mediano: "CEN", mezzala: "CEN", regista: "CEN", trequartista: "TRQ",
-  "ala destra": "AD", "ala sinistra": "AS", attaccante: "ATT", punta: "ATT", "seconda punta": "ATT", centravanti: "ATT",
+  portiere: "POR", goalkeeper: "POR", por: "POR",
+  difensore: "DC", "difensore centrale": "DC", defender: "DC", dc: "DC",
+  "terzino destro": "TD", "terzino dx": "TD", td: "TD",
+  "terzino sinistro": "TS", "terzino sx": "TS", ts: "TS",
+  centrocampista: "CEN", mediano: "CEN", mezzala: "CEN", regista: "CEN", midfielder: "CEN", cen: "CEN",
+  trequartista: "TRQ", trq: "TRQ",
+  "ala destra": "AD", "ala dx": "AD", ad: "AD",
+  "ala sinistra": "AS", "ala sx": "AS", as: "AS",
+  attaccante: "ATT", punta: "ATT", "seconda punta": "ATT", centravanti: "ATT", attacker: "ATT", att: "ATT",
+  "d(d)": "TD", "d(s)": "TS", "d(c)": "DC", "d(sc)": "DC", "d(cs)": "DC",
+  "d/est(d)": "TD", "d/est(s)": "TS", "est(d)": "AD", "est(s)": "AS",
+  "c(c)": "CEN", "c(d)": "CEN", "c(s)": "CEN",
+  "t(c)": "TRQ", "a(c)": "ATT", "a(d)": "ATT", "a(s)": "ATT",
 };
 
 export function normalizeRole(value: unknown): string | null {
-  const normalized = String(value ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim().toLowerCase();
+  const normalized = String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
   if (!normalized) return null;
-  if (["POR", "DC", "TD", "TS", "CEN", "TRQ", "AD", "AS", "ATT"].includes(normalized.toUpperCase())) return normalized.toUpperCase();
-  return roleAliases[normalized] ?? null;
+
+  const roleCodes = ["POR", "DC", "TD", "TS", "CEN", "TRQ", "AD", "AS", "ATT"];
+  if (roleCodes.includes(normalized.toUpperCase())) return normalized.toUpperCase();
+  return roleAliases[normalized] ?? roleAliases[normalized.replace(/\s+/g, "")] ?? null;
 }
 
 function cellText(value: unknown): string {
-  if (value instanceof Date && !Number.isNaN(value.getTime())) { const day = String(value.getDate()).padStart(2, "0"); const month = String(value.getMonth() + 1).padStart(2, "0"); return `${day}/${month}/${value.getFullYear()}`; }
+  if (value instanceof Date && !Number.isNaN(value.getTime())) {
+    const day = String(value.getDate()).padStart(2, "0");
+    const month = String(value.getMonth() + 1).padStart(2, "0");
+    return `${day}/${month}/${value.getFullYear()}`;
+  }
   return String(value ?? "").replace(/\u00a0/g, " ").trim();
 }
 
@@ -42,32 +63,55 @@ function parseCsv(text: string): string[][] {
   const cleanText = text.replace(/^\uFEFF/, "");
   const firstLine = cleanText.split(/\r?\n/, 1)[0] ?? "";
   const separator = (firstLine.match(/;/g)?.length ?? 0) > (firstLine.match(/,/g)?.length ?? 0) ? ";" : ",";
-  const rows: string[][] = []; let row: string[] = []; let value = ""; let quoted = false;
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let value = "";
+  let quoted = false;
+
   for (let index = 0; index < cleanText.length; index += 1) {
     const character = cleanText[index];
-    if (character === '"') { if (quoted && cleanText[index + 1] === '"') { value += '"'; index += 1; } else quoted = !quoted; }
-    else if (character === separator && !quoted) { row.push(value); value = ""; }
-    else if ((character === "\n" || character === "\r") && !quoted) { if (character === "\r" && cleanText[index + 1] === "\n") index += 1; row.push(value); if (row.some((cell) => cell.trim() !== "")) rows.push(row); row = []; value = ""; }
-    else value += character;
+    if (character === '"') {
+      if (quoted && cleanText[index + 1] === '"') { value += '"'; index += 1; }
+      else quoted = !quoted;
+    } else if (character === separator && !quoted) {
+      row.push(value); value = "";
+    } else if ((character === "\n" || character === "\r") && !quoted) {
+      if (character === "\r" && cleanText[index + 1] === "\n") index += 1;
+      row.push(value);
+      if (row.some((cell) => cell.trim() !== "")) rows.push(row);
+      row = []; value = "";
+    } else value += character;
   }
   if (quoted) throw new Error("Il CSV contiene virgolette non bilanciate.");
-  row.push(value); if (row.some((cell) => cell.trim() !== "")) rows.push(row); return rows;
+  row.push(value);
+  if (row.some((cell) => cell.trim() !== "")) rows.push(row);
+  return rows;
 }
 
 export async function readPlayerImportFile(file: File): Promise<ParsedImportFile> {
-  const extension = file.name.toLowerCase().split(".").pop(); let table: unknown[][];
+  const extension = file.name.toLowerCase().split(".").pop();
+  let table: unknown[][];
   if (extension === "csv") table = parseCsv(await file.text());
-  else if (extension === "xlsx") { const sheets = await readXlsxFile(file); const firstSheet = sheets.find((sheet) => sheet.data.length > 0); if (!firstSheet) throw new Error("Il file Excel non contiene righe leggibili."); table = firstSheet.data; }
-  else throw new Error("Formato non supportato. Seleziona un file .csv o .xlsx.");
+  else if (extension === "xlsx") {
+    const sheets = await readXlsxFile(file);
+    const firstSheet = sheets.find((sheet) => sheet.data.length > 0);
+    if (!firstSheet) throw new Error("Il file Excel non contiene righe leggibili.");
+    table = firstSheet.data;
+  } else throw new Error("Formato non supportato. Seleziona un file .csv o .xlsx.");
+
   if (table.length < 2) throw new Error("Il file deve contenere intestazioni e almeno una riga dati.");
   const width = Math.max(...table.map((row) => row.length));
-  const headers = Array.from({ length: width }, (_, index) => { const value = cellText(table[0][index]); return value || `Colonna ${index + 1}`; });
+  const headers = Array.from({ length: width }, (_, index) => {
+    const value = cellText(table[0][index]);
+    return value || `Colonna ${index + 1}`;
+  });
   const rows = table.slice(1).map((row) => Array.from({ length: width }, (_, index) => row[index] ?? ""));
   return { headers, rows };
 }
 
 function matches(field: ImportField, value: unknown): boolean {
-  const text = cellText(value); if (!text) return false;
+  const text = cellText(value);
+  if (!text) return false;
   switch (field) {
     case "full_name": return /\s/.test(text) && !/[€$]/.test(text) && !/^\d/.test(text);
     case "age": return /^\d{1,2}$/.test(text) && Number(text) >= 10 && Number(text) <= 100;
@@ -84,24 +128,75 @@ function matches(field: ImportField, value: unknown): boolean {
 function headerMatches(field: ImportField, header: string): boolean {
   const value = header.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const aliases: Record<ImportField, string[]> = {
-    full_name: ["nome", "giocatore", "player"], age: ["eta", "age"], nationality: ["nazione", "nazionalita", "nationality"], club: ["societa", "club", "squadra"], height: ["altezza", "height"], transfer_value: ["costo trasferimento", "valore", "transfer", "value"], salary: ["stipendio", "salary", "wage"], contract_expiry: ["scadenza", "contract", "expiry"], role: ["ruolo", "role", "posizione"],
-  }; return aliases[field].some((alias) => value.includes(alias));
+    full_name: ["nome", "giocatore", "player"], age: ["eta", "age"], nationality: ["nazione", "nazionalita", "nationality"],
+    club: ["societa", "club", "squadra"], height: ["altezza", "height"], transfer_value: ["costo trasferimento", "valore", "transfer", "value"],
+    salary: ["stipendio", "salary", "wage"], contract_expiry: ["scadenza", "contract", "expiry"], role: ["ruolo", "role", "posizione"],
+  };
+  return aliases[field].some((alias) => value.includes(alias));
 }
 
 export function guessColumnMapping(headers: string[], rows: unknown[][]): ColumnMapping {
-  const mapping = { ...emptyMapping }; const used = new Set<number>();
+  const mapping = { ...emptyMapping };
+  const used = new Set<number>();
   const fields: ImportField[] = ["full_name", "age", "nationality", "club", "height", "transfer_value", "salary", "contract_expiry", "role"];
   for (const field of fields) {
-    const scores = headers.map((header, index) => { if (used.has(index)) return -1; const sample = rows.slice(0, 20).map((row) => row[index]).filter((value) => cellText(value)); if (!sample.length) return -1; const coverage = sample.filter((value) => matches(field, value)).length / sample.length; const headerBonus = headerMatches(field, header) && coverage > 0.5 ? 2 : 0; const nameBonus = field === "full_name" ? sample.reduce<number>((score, value) => score + Math.min(cellText(value).split(/\s+/).length, 4), 0) / sample.length : 0; return coverage * 10 + headerBonus + nameBonus; });
-    const bestScore = Math.max(...scores); if (bestScore > 4) { const index = scores.indexOf(bestScore); mapping[field] = index; used.add(index); }
+    const scores = headers.map((header, index) => {
+      if (used.has(index)) return -1;
+      const sample = rows.slice(0, 20).map((row) => row[index]).filter((item) => cellText(item));
+      if (!sample.length) return -1;
+      const coverage = sample.filter((item) => matches(field, item)).length / sample.length;
+      const headerBonus = headerMatches(field, header) && coverage > 0.5 ? 2 : 0;
+      const nameBonus = field === "full_name"
+        ? sample.reduce<number>((score, item) => score + Math.min(cellText(item).split(/\s+/).length, 4), 0) / sample.length
+        : 0;
+      return coverage * 10 + headerBonus + nameBonus;
+    });
+    const bestScore = Math.max(...scores);
+    if (bestScore > 4) {
+      const index = scores.indexOf(bestScore);
+      mapping[field] = index;
+      used.add(index);
+    }
   }
   return mapping;
 }
 
-function parseExpiry(value: unknown): string | null { const text = cellText(value); if (!text) return null; const iso = text.match(/^([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})$/); const local = text.match(/^([0-9]{1,2})[/-]([0-9]{1,2})[/-]([0-9]{4})$/); const year = iso ? Number(iso[1]) : local ? Number(local[3]) : 0; const month = iso ? Number(iso[2]) : local ? Number(local[2]) : 0; const day = iso ? Number(iso[3]) : local ? Number(local[1]) : 0; const date = new Date(Date.UTC(year, month - 1, day)); if (!year || date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null; return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`; }
-
-export function buildImportCandidates(rows: unknown[][], mapping: ColumnMapping, sourceFile: string): ImportCandidate[] {
-  return rows.flatMap((row, index) => { const fullName = cellText(mapping.full_name === null ? "" : row[mapping.full_name]); if (!fullName) return []; const nameParts = fullName.split(/\s+/); const firstName = nameParts.shift() ?? ""; const get = (field: ImportField) => mapping[field] === null ? "" : cellText(row[mapping[field] as number]); const ageValue = Number.parseInt(get("age"), 10); const heightValue = Number.parseInt(get("height").match(/\d{2,3}/)?.[0] ?? "", 10); const nationality = get("nationality").toUpperCase(); return [{ rowNumber: index + 2, first_name: firstName, last_name: nameParts.join(" "), nationality: /^[A-Z]{3}$/.test(nationality) ? nationality : null, height_cm: Number.isInteger(heightValue) && heightValue >= 100 && heightValue <= 230 ? heightValue : null, age_years: Number.isInteger(ageValue) && ageValue >= 10 && ageValue <= 100 ? ageValue : null, club_name: get("club") || null, transfer_value_raw: get("transfer_value") || null, salary_raw: get("salary") || null, contract_expiry: parseExpiry(mapping.contract_expiry === null ? "" : row[mapping.contract_expiry]), primary_role: normalizeRole(get("role")), source_file: sourceFile }]; });
+function parseExpiry(value: unknown): string | null {
+  const text = cellText(value);
+  if (!text) return null;
+  const iso = text.match(/^([0-9]{4})-([0-9]{1,2})-([0-9]{1,2})$/);
+  const local = text.match(/^([0-9]{1,2})[/-]([0-9]{1,2})[/-]([0-9]{4})$/);
+  const year = iso ? Number(iso[1]) : local ? Number(local[3]) : 0;
+  const month = iso ? Number(iso[2]) : local ? Number(local[2]) : 0;
+  const day = iso ? Number(iso[3]) : local ? Number(local[1]) : 0;
+  const date = new Date(Date.UTC(year, month - 1, day));
+  if (!year || date.getUTCFullYear() !== year || date.getUTCMonth() !== month - 1 || date.getUTCDate() !== day) return null;
+  return `${year}-${String(month).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 }
 
-export function normalizePlayerName(firstName: string, lastName: string): string { return `${firstName} ${lastName}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); }
+export function buildImportCandidates(rows: unknown[][], mapping: ColumnMapping, sourceFile: string): ImportCandidate[] {
+  return rows.flatMap((row, index) => {
+    const fullName = cellText(mapping.full_name === null ? "" : row[mapping.full_name]);
+    if (!fullName) return [];
+    const nameParts = fullName.split(/\s+/);
+    const firstName = nameParts.shift() ?? "";
+    const get = (field: ImportField) => mapping[field] === null ? "" : cellText(row[mapping[field] as number]);
+    const ageValue = Number.parseInt(get("age"), 10);
+    const heightValue = Number.parseInt(get("height").match(/\d{2,3}/)?.[0] ?? "", 10);
+    const nationality = get("nationality").toUpperCase();
+    return [{
+      rowNumber: index + 2, first_name: firstName, last_name: nameParts.join(" "),
+      nationality: /^[A-Z]{3}$/.test(nationality) ? nationality : null,
+      height_cm: Number.isInteger(heightValue) && heightValue >= 100 && heightValue <= 230 ? heightValue : null,
+      age_years: Number.isInteger(ageValue) && ageValue >= 10 && ageValue <= 100 ? ageValue : null,
+      club_name: get("club") || null, transfer_value_raw: get("transfer_value") || null,
+      salary_raw: get("salary") || null,
+      contract_expiry: parseExpiry(mapping.contract_expiry === null ? "" : row[mapping.contract_expiry]),
+      primary_role: normalizeRole(get("role")), source_file: sourceFile,
+    }];
+  });
+}
+
+export function normalizePlayerName(firstName: string, lastName: string): string {
+  return `${firstName} ${lastName}`.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+}
