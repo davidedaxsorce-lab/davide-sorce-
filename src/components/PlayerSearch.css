@@ -1,237 +1,36 @@
-.filter-toggle-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 0 21px 16px;
-}
-
-.filter-active-dot {
-  display: inline-block;
-  width: 7px;
-  height: 7px;
-  margin-left: 9px;
-  border-radius: 50%;
-  background: #4bca98;
-}
-
-.player-filters {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 13px;
-  padding: 18px 21px;
-  border-top: 1px solid #243244;
-  border-bottom: 1px solid #243244;
-  background: #101a26;
-}
-
-.search-filter-field {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 6px;
-  color: #94a3b8;
-  font-size: 10px;
-  font-weight: 600;
-}
-
-.search-filter-field input,
-.search-filter-field select {
-  width: 100%;
-  min-width: 0;
-  min-height: 36px;
-  padding: 8px 9px;
-  border: 1px solid #34465c;
-  border-radius: 6px;
-  background: #0e1722;
-  color: #e8edf5;
-  outline: none;
-  font-size: 11px;
-}
-
-.search-filter-field input:focus,
-.search-filter-field select:focus {
-  border-color: #4b9ee5;
-}
-
-.filter-help {
-  grid-column: 1 / -1;
-  margin: 0;
-  color: #72839a;
-  font-size: 10px;
-  line-height: 1.5;
-}
-
-.player-name-link {
-  width: fit-content;
-  max-width: 100%;
-  overflow: hidden;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  color: #e8edf5;
-  font-size: 12px;
-  font-weight: 700;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.player-name-link:hover,
-.player-name-link:focus-visible {
-  color: #65b5ff;
-  text-decoration: underline;
-}
-
-.player-row-meta {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #8494a9;
-  font-size: 10px;
-}
-
-.player-profile {
-  padding: 20px 22px 24px;
-}
-
-.player-profile-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding-bottom: 16px;
-  border-bottom: 1px solid #243244;
-}
-
-.profile-id {
-  color: #718198;
-  font-size: 10px;
-}
-
-.player-profile-title {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 24px 0;
-}
-
-.player-profile-avatar {
-  width: 58px;
-  height: 58px;
-  flex: 0 0 58px;
-  display: grid;
-  place-items: center;
-  border-radius: 16px;
-  background: #1b3853;
-  color: #8ccaff;
-  font-size: 17px;
-  font-weight: 800;
-  text-transform: uppercase;
-}
-
-.player-profile-title .eyebrow {
-  margin-bottom: 6px;
-}
-
-.player-profile-title h2 {
-  margin: 0;
-  color: #edf3fa;
-  font-size: 23px;
-}
-
-.player-profile-title span {
-  display: block;
-  margin-top: 6px;
-  color: #8fa4ba;
-  font-size: 11px;
-}
-
-.player-profile-section {
-  padding: 18px 0;
-  border-top: 1px solid #243244;
-}
-
-.player-profile-section h3 {
-  margin: 0 0 14px;
-  color: #dce5f0;
-  font-size: 13px;
-}
-
-.player-profile-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 10px;
-}
-
-.player-profile-detail {
-  min-width: 0;
-  padding: 11px 12px;
-  border: 1px solid #243244;
-  border-radius: 7px;
-  background: #101a26;
-}
-
-.player-profile-detail span,
-.player-profile-detail strong {
-  display: block;
-  overflow-wrap: anywhere;
-}
-
-.player-profile-detail span {
-  margin-bottom: 6px;
-  color: #78889d;
-  font-size: 9px;
-}
-
-.player-profile-detail strong {
-  color: #dce5f0;
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.player-profile-notes,
-.profile-status {
-  margin: 0;
-  color: #9aabc0;
-  font-size: 11px;
-  line-height: 1.7;
-  white-space: pre-wrap;
-}
-
-.profile-status {
-  padding: 24px 0;
-  text-align: center;
-}
-
-@media (max-width: 1100px) {
-  .player-filters {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .player-profile-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-@media (max-width: 750px) {
-  .player-filters {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .player-row-meta {
-    flex-wrap: wrap;
-    justify-content: flex-end;
-  }
-}
-
-@media (max-width: 520px) {
-  .player-filters,
-  .player-profile-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .player-profile-header {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-}
+.profile-header-actions { display: flex; align-items: center; gap: 12px; }
+.profile-edit-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.profile-edit-grid label { display: flex; flex-direction: column; gap: 6px; color: #94a3b8; font-size: 10px; font-weight: 600; }
+.profile-edit-grid input, .profile-edit-grid select, .player-profile textarea { width: 100%; min-height: 38px; padding: 8px 9px; border: 1px solid #34465c; border-radius: 6px; background: #0e1722; color: #e8edf5; outline: none; font: inherit; font-size: 11px; }
+.profile-edit-grid input:focus, .profile-edit-grid select:focus, .player-profile textarea:focus { border-color: #4b9ee5; }
+.player-profile textarea { min-height: 120px; resize: vertical; }
+.filter-toggle-row { display: flex; align-items: center; gap: 12px; padding: 0 21px 16px; }
+.filter-active-dot { display: inline-block; width: 7px; height: 7px; margin-left: 9px; border-radius: 50%; background: #4bca98; }
+.player-filters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; padding: 18px 21px; border-top: 1px solid #243244; border-bottom: 1px solid #243244; background: #101a26; }
+.search-filter-field { display: flex; min-width: 0; flex-direction: column; gap: 6px; color: #94a3b8; font-size: 10px; font-weight: 600; }
+.search-filter-field input, .search-filter-field select { width: 100%; min-width: 0; min-height: 36px; padding: 8px 9px; border: 1px solid #34465c; border-radius: 6px; background: #0e1722; color: #e8edf5; outline: none; font-size: 11px; }
+.search-filter-field input:focus, .search-filter-field select:focus { border-color: #4b9ee5; }
+.filter-help { grid-column: 1 / -1; margin: 0; color: #72839a; font-size: 10px; line-height: 1.5; }
+.player-name-link { width: fit-content; max-width: 100%; overflow: hidden; padding: 0; border: 0; background: transparent; color: #e8edf5; font-size: 12px; font-weight: 700; text-align: left; text-overflow: ellipsis; white-space: nowrap; }
+.player-name-link:hover, .player-name-link:focus-visible { color: #65b5ff; text-decoration: underline; }
+.player-row-meta { display: flex; align-items: center; gap: 8px; color: #8494a9; font-size: 10px; }
+.player-profile { padding: 20px 22px 24px; }
+.player-profile-header { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding-bottom: 16px; border-bottom: 1px solid #243244; }
+.profile-id { color: #718198; font-size: 10px; }
+.player-profile-title { display: flex; align-items: center; gap: 16px; padding: 24px 0; }
+.player-profile-avatar { width: 58px; height: 58px; flex: 0 0 58px; display: grid; place-items: center; border-radius: 16px; background: #1b3853; color: #8ccaff; font-size: 17px; font-weight: 800; text-transform: uppercase; }
+.player-profile-title .eyebrow { margin-bottom: 6px; }
+.player-profile-title h2 { margin: 0; color: #edf3fa; font-size: 23px; }
+.player-profile-title span { display: block; margin-top: 6px; color: #8fa4ba; font-size: 11px; }
+.player-profile-section { padding: 18px 0; border-top: 1px solid #243244; }
+.player-profile-section h3 { margin: 0 0 14px; color: #dce5f0; font-size: 13px; }
+.player-profile-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.player-profile-detail { min-width: 0; padding: 11px 12px; border: 1px solid #243244; border-radius: 7px; background: #101a26; }
+.player-profile-detail span, .player-profile-detail strong { display: block; overflow-wrap: anywhere; }
+.player-profile-detail span { margin-bottom: 6px; color: #78889d; font-size: 9px; }
+.player-profile-detail strong { color: #dce5f0; font-size: 11px; font-weight: 600; }
+.player-profile-notes, .profile-status { margin: 0; color: #9aabc0; font-size: 11px; line-height: 1.7; white-space: pre-wrap; }
+.profile-status { padding: 24px 0; text-align: center; }
+@media (max-width: 1100px) { .player-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); } .profile-edit-grid, .player-profile-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 750px) { .player-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } .player-row-meta { flex-wrap: wrap; justify-content: flex-end; } }
+@media (max-width: 520px) { .player-filters, .profile-edit-grid, .player-profile-grid { grid-template-columns: 1fr; } .player-profile-header { align-items: flex-start; flex-direction: column; } }
