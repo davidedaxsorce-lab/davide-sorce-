@@ -35,7 +35,9 @@ function formatBirthDate(value: string | null): string {
 }
 
 function hasActiveFilters(filters: PlayerFilters): boolean {
-  return Object.entries(filters).some(([, value]) => value !== "" && value !== null);
+  return numberFilterFields.some((key) => filters[key] !== null) ||
+    filters.role !== "" || filters.nationality !== "" || filters.club !== "" ||
+    filters.contractFrom !== "" || filters.contractTo !== "";
 }
 
 export default function PlayersPage({
