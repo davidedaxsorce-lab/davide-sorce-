@@ -82,7 +82,7 @@ function matches(field: ImportField, value: unknown): boolean {
 }
 
 function headerMatches(field: ImportField, header: string): boolean {
-  const value = header.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLower();
+  const value = header.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
   const aliases: Record<ImportField, string[]> = {
     full_name: ["nome", "giocatore", "player"], age: ["eta", "age"], nationality: ["nazione", "nazionalita", "nationality"], club: ["societa", "club", "squadra"], height: ["altezza", "height"], transfer_value: ["costo trasferimento", "valore", "transfer", "value"], salary: ["stipendio", "salary", "wage"], contract_expiry: ["scadenza", "contract", "expiry"], role: ["ruolo", "role", "posizione"],
   }; return aliases[field].some((alias) => value.includes(alias));
