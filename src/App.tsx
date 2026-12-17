@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Database from "@tauri-apps/plugin-sql";
 import "./App.css";
 
 const menuItems = [
@@ -11,6 +12,42 @@ const menuItems = [
 ];
 
 function App() {
+  const [db, setDb] = useState<Database | null>(null);
+  const [dbReady, setDbReady] = useState(false);
+  const [dbError, setDbError] = useState("");
+
+  useEffect(() => {
+    let mounted = true;
+
+    async function initializeDatabase() {
+      try {
+        const database = await Database.load("sqlite:scouting.db");
+        const tables = await database.select<{ name: string }[]>(
+  "SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name"
+);
+
+console.log("TABELLE DATABASE:", tables);
+        if (mounted) {
+          setDb(database);
+          setDbReady(true);
+          setDbError("");
+          console.log("Database SQLite collegato correttamente!");
+        }
+      } catch (error) {
+        console.error("Errore database:", error);
+
+        if (mounted) {
+          setDbError(String(error));
+        }
+      }
+    }
+
+    initializeDatabase();
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
   const [activePage, setActivePage] = useState("dashboard");
   const [search, setSearch] = useState("");
 
