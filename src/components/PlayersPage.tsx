@@ -1,13 +1,17 @@
 import { useEffect, useState, type FormEvent } from "react";
 import Database from "@tauri-apps/plugin-sql";
 import PlayerImport from "./PlayerImport";
+import PlayerProfileView from "./PlayerProfileView";
 import {
   createPlayer,
+  emptyPlayerFilters,
   getPlayerRoles,
   listPlayers,
+  type PlayerFilters,
   type PlayerListItem,
   type PlayerRole,
 } from "../lib/database";
+import "./PlayerSearch.css";
 
 interface PlayersPageProps {
   database: Database | null;
@@ -22,8 +26,16 @@ const emptyForm = {
   primary_role: "",
 };
 
+const numberFilterFields: (keyof Pick<PlayerFilters,
+  "ageMin" | "ageMax" | "heightMin" | "heightMax" | "salaryMin" | "salaryMax" | "transferMin" | "transferMax"
+>)[] = ["ageMin", "ageMax", "heightMin", "heightMax", "salaryMin", "salaryMax", "transferMin", "transferMax"];
+
 function formatBirthDate(value: string | null): string {
   return value ? value.split("-").reverse().join("/") : "Data non inserita";
+}
+
+function hasActiveFilters(filters: PlayerFilters): boolean {
+  return Object.entries(filters).some(([, value]) => value !== "" && value !== null);
 }
 
 export default function PlayersPage({
@@ -34,8 +46,11 @@ export default function PlayersPage({
   const [players, setPlayers] = useState<PlayerListItem[]>([]);
   const [roles, setRoles] = useState<PlayerRole[]>([]);
   const [search, setSearch] = useState("");
+  const [filters, setFilters] = useState<PlayerFilters>({ ...emptyPlayerFilters });
+  const [showFilters, setShowFilters] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [showImport, setShowImport] = useState(false);
+  const [selectedPlayerId, setSelectedPlayerId] = useState<number | null>(null);
   const [form, setForm] = useState(emptyForm);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -67,7 +82,7 @@ export default function PlayersPage({
     let active = true;
     const timer = window.setTimeout(() => {
       setLoading(true);
-      listPlayers(database, search)
+      listPlayers(database, search, filters)
         .then((items) => {
           if (active) {
             setPlayers(items);
@@ -86,7 +101,7 @@ export default function PlayersPage({
       active = false;
       window.clearTimeout(timer);
     };
-  }, [database, search, refreshKey]);
+  }, [database, search, filters, refreshKey]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -115,12 +130,24 @@ export default function PlayersPage({
     }
   }
 
+  if (selectedPlayerId !== null && database) {
+    return (
+      <PlayerProfileView
+        database={database}
+        playerId={selectedPlayerId}
+        onBack={() => setSelectedPlayerId(null)}
+      />
+    );
+  }
+
+  const filtersActive = hasActiveFilters(filters);
+
   return (
     <section className="players-workspace panel">
       <div className="players-toolbar">
         <div>
           <h3>Archivio giocatori</h3>
-          <p>Consulta e registra i profili del tuo database scouting.</p>
+          <p>Consulta, filtra e registra i profili del tuo database scouting.</p>
         </div>
         <div className="players-actions">
           <button className="secondary-button" type="button" onClick={() => setShowImport(true)} disabled={!databaseReady}>
@@ -152,6 +179,7 @@ export default function PlayersPage({
           onClose={() => setShowImport(false)}
           onImported={(count, complete) => {
             setSearch("");
+            setFilters({ ...emptyPlayerFilters });
             setRefreshKey((value) => value + 1);
             if (complete) {
               setShowImport(false);
@@ -205,25 +233,100 @@ export default function PlayersPage({
         </div>
       </div>
 
+      <div className="filter-toggle-row">
+        <button className="secondary-button" type="button" onClick={() => setShowFilters((value) => !value)} aria-expanded={showFilters}>
+          {showFilters ? "Nascondi filtri" : "Filtri avanzati"}
+          {filtersActive && <span className="filter-active-dot" aria-label="Filtri attivi" />}
+        </button>
+        {filtersActive && <button className="text-button" type="button" onClick={() => setFilters({ ...emptyPlayerFilters })}>Azzera filtri</button>}
+      </div>
+
+      {showFilters && (
+        <div className="player-filters">
+          <label className="search-filter-field">
+            Ruolo principale
+            <select value={filters.role} onChange={(event) => setFilters({ ...filters, role: event.target.value })}>
+              <option value="">Tutti i ruoli</option>
+              {roles.map((role) => <option key={role.code} value={role.code}>{role.name}</option>)}
+            </select>
+          </label>
+          <label className="search-filter-field">
+            Nazionalità
+            <input value={filters.nationality} onChange={(event) => setFilters({ ...filters, nationality: event.target.value })} placeholder="Es. ITA" />
+          </label>
+          <label className="search-filter-field">
+            Società attuale
+            <input value={filters.club} onChange={(event) => setFilters({ ...filters, club: event.target.value })} placeholder="Nome società" />
+          </label>
+          <label className="search-filter-field">
+            Età minima
+            <input type="number" min="10" max="100" value={filters.ageMin ?? ""} onChange={(event) => setFilters({ ...filters, ageMin: event.target.value === "" ? null : Number(event.target.value) })} placeholder="Da" />
+          </label>
+          <label className="search-filter-field">
+            Età massima
+            <input type="number" min="10" max="100" value={filters.ageMax ?? ""} onChange={(event) => setFilters({ ...filters, ageMax: event.target.value === "" ? null : Number(event.target.value) })} placeholder="A" />
+          </label>
+          <label className="search-filter-field">
+            Altezza minima (cm)
+            <input type="number" min="100" max="230" value={filters.heightMin ?? ""} onChange={(event) => setFilters({ ...filters, heightMin: event.target.value === "" ? null : Number(event.target.value) })} placeholder="Da" />
+          </label>
+          <label className="search-filter-field">
+            Altezza massima (cm)
+            <input type="number" min="100" max="230" value={filters.heightMax ?? ""} onChange={(event) => setFilters({ ...filters, heightMax: event.target.value === "" ? null : Number(event.target.value) })} placeholder="A" />
+          </label>
+          <label className="search-filter-field">
+            Stipendio minimo (€ / anno)
+            <input type="number" min="0" value={filters.salaryMin ?? ""} onChange={(event) => setFilters({ ...filters, salaryMin: event.target.value === "" ? null : Number(event.target.value) })} placeholder="Da" />
+          </label>
+          <label className="search-filter-field">
+            Stipendio massimo (€ / anno)
+            <input type="number" min="0" value={filters.salaryMax ?? ""} onChange={(event) => setFilters({ ...filters, salaryMax: event.target.value === "" ? null : Number(event.target.value) })} placeholder="A" />
+          </label>
+          <label className="search-filter-field">
+            Cartellino minimo (€)
+            <input type="number" min="0" value={filters.transferMin ?? ""} onChange={(event) => setFilters({ ...filters, transferMin: event.target.value === "" ? null : Number(event.target.value) })} placeholder="Da" />
+          </label>
+          <label className="search-filter-field">
+            Cartellino massimo (€)
+            <input type="number" min="0" value={filters.transferMax ?? ""} onChange={(event) => setFilters({ ...filters, transferMax: event.target.value === "" ? null : Number(event.target.value) })} placeholder="A" />
+          </label>
+          <label className="search-filter-field">
+            Scadenza dal
+            <input type="date" value={filters.contractFrom} onChange={(event) => setFilters({ ...filters, contractFrom: event.target.value })} />
+          </label>
+          <label className="search-filter-field">
+            Scadenza al
+            <input type="date" value={filters.contractTo} onChange={(event) => setFilters({ ...filters, contractTo: event.target.value })} />
+          </label>
+          <p className="filter-help">Età e dati contrattuali si riferiscono all’ultimo file importato; gli importi sono convertiti in euro considerando “m” come migliaia.</p>
+        </div>
+      )}
+
       {players.length > 0 ? (
         <div className="players-list">
           {players.map((player) => (
             <article className="player-row" key={player.id}>
               <div className="player-avatar">{player.first_name.charAt(0)}{player.last_name.charAt(0)}</div>
               <div className="player-main-info">
-                <strong>{player.first_name} {player.last_name}</strong>
-                <span>{formatBirthDate(player.birth_date)}</span>
+                <button className="player-name-link" type="button" onClick={() => setSelectedPlayerId(player.id)}>
+                  {player.first_name} {player.last_name}
+                </button>
+                <span>{formatBirthDate(player.birth_date)}{player.club_name ? ` · ${player.club_name}` : ""}</span>
               </div>
-              <div className="player-role">{player.role_name ?? "Ruolo non indicato"}</div>
+              <div className="player-row-meta">
+                {player.age_years !== null && <span>{player.age_years} anni</span>}
+                {player.height_cm !== null && <span>{player.height_cm} cm</span>}
+                <div className="player-role">{player.role_name ?? "Ruolo non indicato"}</div>
+              </div>
             </article>
           ))}
         </div>
       ) : (
         <div className="players-empty-state">
           <div className="empty-icon">♙</div>
-          <h4>{search ? "Nessun giocatore trovato" : "L’archivio è ancora vuoto"}</h4>
-          <p>{search ? "Prova con un altro nome o cognome." : "Aggiungi il primo profilo per iniziare a costruire il tuo database."}</p>
-          {!search && !showForm && databaseReady && (
+          <h4>{search || filtersActive ? "Nessun giocatore trovato" : "L’archivio è ancora vuoto"}</h4>
+          <p>{search || filtersActive ? "Modifica o azzera i criteri di ricerca." : "Aggiungi il primo profilo per iniziare a costruire il tuo database."}</p>
+          {!search && !filtersActive && !showForm && databaseReady && (
             <button className="text-button" type="button" onClick={() => setShowForm(true)}>
               + Inserisci il primo giocatore
             </button>
