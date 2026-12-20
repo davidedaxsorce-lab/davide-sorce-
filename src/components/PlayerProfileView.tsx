@@ -1,10 +1,19 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useState, type ChangeEvent, type FormEvent } from "react";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { appDataDir, join } from "@tauri-apps/api/path";
 import Database from "@tauri-apps/plugin-sql";
-import { archivePlayer, getPlayerProfile, getPlayerRoles, updatePlayerProfile, type EditablePlayerProfile, type PlayerProfile, type PlayerRole } from "../lib/database";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { addPlayerMedia, archivePlayer, getPlayerProfile, getPlayerRoles, listPlayerMedia, removePlayerMedia, updatePlayerProfile, type EditablePlayerProfile, type PlayerMediaItem, type PlayerProfile, type PlayerRole } from "../lib/database";
 import PlayerStars from "./PlayerStars";
 import "./PlayerSearch.css";
 
 interface PlayerProfileViewProps { database: Database; playerId: number; onBack: () => void; }
+interface DisplayPlayerMedia extends PlayerMediaItem { src: string; }
+const MAX_MEDIA_BYTES = 100 * 1024 * 1024;
+const MEDIA_MIME_BY_EXTENSION: Record<string, string> = {
+  jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", webp: "image/webp",
+  mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime",
+};
 
 function formatDate(value: string | null): string {
   if (!value) return "Non disponibile";
@@ -19,19 +28,35 @@ function Detail({ label, value }: { label: string; value: string | number | null
 export default function PlayerProfileView({ database, playerId, onBack }: PlayerProfileViewProps) {
   const [profile, setProfile] = useState<PlayerProfile | null>(null);
   const [roles, setRoles] = useState<PlayerRole[]>([]);
+  const [media, setMedia] = useState<DisplayPlayerMedia[]>([]);
   const [editForm, setEditForm] = useState<EditablePlayerProfile | null>(null);
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [archiving, setArchiving] = useState(false);
+  const [uploadingMedia, setUploadingMedia] = useState(false);
+  const [mediaStatus, setMediaStatus] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
+
+  async function loadMedia() {
+    const mediaItems = await listPlayerMedia(database, playerId);
+    const dataDirectory = await appDataDir();
+    const displayMedia = await Promise.all(mediaItems.map(async (item) => ({
+      ...item,
+      src: convertFileSrc(await join(dataDirectory, ...item.relative_path.split("/"))),
+    })));
+    setMedia(displayMedia);
+  }
 
   async function loadProfile() {
     setLoading(true);
     setError("");
     try {
-      const [result, roleList] = await Promise.all([getPlayerProfile(database, playerId), getPlayerRoles(database)]);
+      const [result, roleList] = await Promise.all([
+        getPlayerProfile(database, playerId),
+        getPlayerRoles(database),
+      ]);
       setRoles(roleList);
       setProfile(result);
       if (!result) {
@@ -47,6 +72,7 @@ export default function PlayerProfileView({ database, playerId, onBack }: Player
           salary_raw: result.salary_raw, contract_expiry: result.contract_expiry, source_file: result.source_file,
         });
       }
+      await loadMedia();
     } catch (loadError) {
       setError(`Impossibile caricare la scheda: ${String(loadError)}`);
     } finally {
@@ -91,6 +117,88 @@ export default function PlayerProfileView({ database, playerId, onBack }: Player
       setError(`Impossibile archiviare il giocatore: ${String(archiveError)}`);
     } finally {
       setArchiving(false);
+    }
+  }
+
+  async function handleMediaUpload(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.target.files ?? []);
+    event.target.value = "";
+    if (!files.length) return;
+    setUploadingMedia(true);
+    setMediaStatus("");
+    setError("");
+
+    try {
+      const uploads = files.map((file) => {
+        if (file.size === 0 || file.size > MAX_MEDIA_BYTES) {
+          throw new Error(`${file.name}: il file deve avere dimensioni tra 1 byte e 100 MB.`);
+        }
+        const extension = file.name.split(".").pop()?.toLowerCase() ?? "";
+        const mimeType = file.type || MEDIA_MIME_BY_EXTENSION[extension];
+        if (!mimeType || MEDIA_MIME_BY_EXTENSION[extension] !== mimeType) {
+          throw new Error(`${file.name}: formato non supportato. Usa JPG, PNG, GIF, WebP, MP4, WebM o MOV.`);
+        }
+        return { file, mimeType };
+      });
+      for (const { file, mimeType } of uploads) {
+        setMediaStatus(`Caricamento di ${file.name}...`);
+        let uploadId: string | null = null;
+        try {
+          uploadId = await invoke<string>("begin_player_media_upload", {
+            playerId,
+            fileName: file.name,
+            mimeType,
+          });
+          const chunkSize = 256 * 1024;
+          for (let offset = 0; offset < file.size; offset += chunkSize) {
+            const chunk = new Uint8Array(await file.slice(offset, offset + chunkSize).arrayBuffer());
+            await invoke("append_player_media_chunk", { uploadId, chunk: Array.from(chunk) });
+          }
+          const relativePath = await invoke<string>("finish_player_media_upload", { uploadId });
+          uploadId = null;
+          try {
+            await addPlayerMedia(database, playerId, file.name, relativePath, mimeType);
+          } catch (databaseError) {
+            await invoke("remove_player_media_file", { relativePath });
+            throw databaseError;
+          }
+        } catch (uploadError) {
+          if (uploadId) await invoke("cancel_player_media_upload", { uploadId });
+          throw uploadError;
+        }
+      }
+      setMediaStatus(`${uploads.length} ${uploads.length === 1 ? "allegato caricato" : "allegati caricati"}.`);
+      await loadMedia();
+    } catch (uploadError) {
+      setError(`Impossibile caricare l’allegato: ${String(uploadError)}`);
+    } finally {
+      setUploadingMedia(false);
+    }
+  }
+
+  async function handleMediaRemove(item: DisplayPlayerMedia) {
+    if (!window.confirm(`Rimuovere l’allegato "${item.file_name}"?`)) return;
+    setMediaStatus("");
+    setError("");
+    try {
+      await removePlayerMedia(database, item.id);
+      await invoke("remove_player_media_file", { relativePath: item.relative_path });
+      await loadMedia();
+      setMediaStatus("Allegato rimosso.");
+    } catch (removeError) {
+      setError(`Impossibile rimuovere l’allegato: ${String(removeError)}`);
+    }
+  }
+
+  async function handleExternalSearch(site: "sofascore" | "transfermarkt") {
+    const playerName = `${profile?.first_name ?? ""} ${profile?.last_name ?? ""}`.trim();
+    const url = site === "sofascore"
+      ? `https://www.sofascore.com/search?query=${encodeURIComponent(playerName)}`
+      : `https://www.transfermarkt.com/schnellsuche/ergebnis/schnellsuche?query=${encodeURIComponent(playerName)}`;
+    try {
+      await openUrl(url);
+    } catch (openError) {
+      setError(`Impossibile aprire la ricerca ${site}: ${String(openError)}`);
     }
   }
 
@@ -148,7 +256,19 @@ export default function PlayerProfileView({ database, playerId, onBack }: Player
               <label>File sorgente<input value={editForm.source_file ?? ""} onChange={(event) => setEditField("source_file", event.target.value || null)} /></label>
             </div>
           </div>
-          <div className="player-profile-section"><h3>Note scouting</h3><textarea value={editForm.notes ?? ""} onChange={(event) => setEditField("notes", event.target.value || null)} rows={5} /></div>
+          <div className="player-profile-section">
+            <h3>Note scouting</h3>
+            <textarea value={editForm.notes ?? ""} onChange={(event) => setEditField("notes", event.target.value || null)} rows={5} />
+            <div className="media-upload-toolbar">
+              <label className="secondary-button media-picker">
+                {uploadingMedia ? "Caricamento..." : "Aggiungi immagini o video"}
+                <input type="file" accept="image/jpeg,image/png,image/gif,image/webp,video/mp4,video/webm,video/quicktime,.jpg,.jpeg,.png,.gif,.webp,.mp4,.webm,.mov" multiple onChange={handleMediaUpload} disabled={uploadingMedia || saving} />
+              </label>
+              <span>JPG, PNG, GIF, WebP, MP4, WebM o MOV · massimo 100 MB per file</span>
+            </div>
+            {mediaStatus && <p className="media-status">{mediaStatus}</p>}
+            <MediaGallery media={media} onRemove={handleMediaRemove} />
+          </div>
         </form>
       </section>
     );
@@ -164,10 +284,19 @@ export default function PlayerProfileView({ database, playerId, onBack }: Player
           <button className="danger-button" type="button" onClick={handleArchive} disabled={archiving}>{archiving ? "Archiviazione..." : "Archivia giocatore"}</button>
         </div>
       </div>
+      {error && <div className="players-message error">{error}</div>}
       {saved && <div className="players-message success">{saved}</div>}
+      {mediaStatus && <div className="players-message success">{mediaStatus}</div>}
       <div className="player-profile-title">
         <div className="player-profile-avatar">{profile.first_name.charAt(0)}{profile.last_name.charAt(0)}</div>
         <div><div className="eyebrow">SCHEDA CALCIATORE</div><h2>{profile.first_name} {profile.last_name}</h2><span>{profile.role_name ?? "Ruolo non indicato"}{profile.club_name ? ` · ${profile.club_name}` : ""}</span></div>
+      </div>
+      <div className="player-profile-section">
+        <h3>Profili esterni</h3>
+        <div className="external-player-links">
+          <button className="secondary-button" type="button" onClick={() => void handleExternalSearch("sofascore")}>Cerca su SofaScore ↗</button>
+          <button className="secondary-button" type="button" onClick={() => void handleExternalSearch("transfermarkt")}>Cerca su Transfermarkt ↗</button>
+        </div>
       </div>
       <div className="player-profile-section">
         <h3>Valutazione scouting</h3>
@@ -202,7 +331,33 @@ export default function PlayerProfileView({ database, playerId, onBack }: Player
           <Detail label="File sorgente" value={profile.source_file} />
         </div>
       </div>
-      <div className="player-profile-section"><h3>Note scouting</h3><p className="player-profile-notes">{profile.notes || "Nessuna nota registrata."}</p></div>
+      <div className="player-profile-section">
+        <h3>Note scouting</h3>
+        <p className="player-profile-notes">{profile.notes || "Nessuna nota registrata."}</p>
+        {mediaStatus && <p className="media-status">{mediaStatus}</p>}
+        <MediaGallery media={media} />
+      </div>
     </section>
+  );
+}
+
+function MediaGallery({ media, onRemove }: { media: DisplayPlayerMedia[]; onRemove?: (item: DisplayPlayerMedia) => void }) {
+  if (!media.length) return <p className="player-profile-notes">Nessun allegato multimediale.</p>;
+  return (
+    <div className="player-media-gallery">
+      {media.map((item) => (
+        <figure className="player-media-item" key={item.id}>
+          {item.mime_type.startsWith("image/") ? (
+            <img src={item.src} alt={item.file_name} loading="lazy" />
+          ) : (
+            <video src={item.src} controls preload="metadata" />
+          )}
+          <figcaption>
+            <span title={item.file_name}>{item.file_name}</span>
+            {onRemove && <button className="text-button" type="button" onClick={() => onRemove(item)}>Rimuovi</button>}
+          </figcaption>
+        </figure>
+      ))}
+    </div>
   );
 }

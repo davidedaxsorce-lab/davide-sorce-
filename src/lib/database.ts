@@ -1,3 +1,4 @@
+import { invoke } from "@tauri-apps/api/core";
 import Database from "@tauri-apps/plugin-sql";
 import { parseEuroAmountRange } from "./marketValues";
 
@@ -9,6 +10,7 @@ export interface EditablePlayerProfile { id: number; first_name: string; last_na
 export interface NewPlayer { first_name: string; last_name: string; birth_date: string | null; primary_role: string | null; }
 export interface ImportedPlayer { first_name: string; last_name: string; nationality: string | null; height_cm: number | null; age_years: number | null; preferred_foot: string | null; club_name: string | null; transfer_value_raw: string | null; salary_raw: string | null; contract_expiry: string | null; primary_role: string | null; source_file: string; }
 export interface ExistingPlayerName { id: number; first_name: string; last_name: string; primary_role: string | null; }
+export interface PlayerMediaItem { id: number; player_id: number; file_name: string; relative_path: string; mime_type: string; created_at: string; }
 
 export const emptyPlayerFilters: PlayerFilters = { role: "", nationality: "", club: "", ageMin: null, ageMax: null, heightMin: null, heightMax: null, salaryMin: null, salaryMax: null, transferMin: null, transferMax: null, contractFrom: "", contractTo: "" };
 function nullableNumber(value: number | null): number | null { return value !== null && Number.isFinite(value) ? value : null; }
@@ -45,8 +47,28 @@ export async function archivePlayer(database: Database, playerId: number): Promi
 export async function deleteAllPlayers(database: Database): Promise<number> {
   const foreignKeys = await database.select<{ foreign_keys: number }[]>("PRAGMA foreign_keys");
   if (foreignKeys[0]?.foreign_keys !== 1) throw new Error("Le eliminazioni a cascata del database non sono attive; nessun giocatore è stato eliminato.");
+  const media = await database.select<{ relative_path: string }[]>("SELECT relative_path FROM player_media");
+  for (const item of media) await invoke("remove_player_media_file", { relativePath: item.relative_path });
   const result = await database.execute("DELETE FROM players");
   return result.rowsAffected;
+}
+
+export async function listPlayerMedia(database: Database, playerId: number): Promise<PlayerMediaItem[]> {
+  return database.select<PlayerMediaItem[]>(
+    "SELECT id, player_id, file_name, relative_path, mime_type, created_at FROM player_media WHERE player_id = ? ORDER BY created_at, id",
+    [playerId],
+  );
+}
+
+export async function addPlayerMedia(database: Database, playerId: number, fileName: string, relativePath: string, mimeType: string): Promise<void> {
+  await database.execute(
+    "INSERT INTO player_media (player_id, file_name, relative_path, mime_type) VALUES (?, ?, ?, ?)",
+    [playerId, fileName, relativePath, mimeType],
+  );
+}
+
+export async function removePlayerMedia(database: Database, mediaId: number): Promise<void> {
+  await database.execute("DELETE FROM player_media WHERE id = ?", [mediaId]);
 }
 
 export async function updateExistingPlayerRole(database: Database, playerId: number, roleCode: string): Promise<void> {

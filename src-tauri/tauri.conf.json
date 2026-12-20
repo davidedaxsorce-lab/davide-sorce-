@@ -18,7 +18,11 @@
       }
     ],
     "security": {
-      "csp": null
+      "csp": null,
+      "assetProtocol": {
+        "enable": true,
+        "scope": ["$APPDATA/player-media/**"]
+      }
     }
   },
   "plugins": { "sql": { "preload": ["sqlite:scouting.db"] } },
